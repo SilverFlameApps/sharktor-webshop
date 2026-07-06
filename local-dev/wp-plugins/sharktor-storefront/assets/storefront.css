@@ -243,20 +243,42 @@
 }
 
 .sharktor-product-card {
+    --card-accent: var(--ink);
+    --card-accent-soft: #f5f2ea;
     background: #fff;
-    border: 2px solid var(--ink);
+    border: 3px solid var(--card-accent);
     display: flex;
     flex-direction: column;
     min-width: 0;
+}
+
+.sharktor-product-card--beer-ipa {
+    --card-accent: #3fae42;
+    --card-accent-soft: #e5ffd9;
+}
+
+.sharktor-product-card--beer-sour {
+    --card-accent: #ff3f55;
+    --card-accent-soft: #ffe0e3;
+}
+
+.sharktor-product-card--beer-stout {
+    --card-accent: #111116;
+    --card-accent-soft: #e9e6df;
+}
+
+.sharktor-product-card--beer-crisp {
+    --card-accent: #53c7ef;
+    --card-accent-soft: #dcf7ff;
 }
 
 .sharktor-product-card__image {
     align-items: center;
     aspect-ratio: 1 / 1;
     background:
-        linear-gradient(135deg, rgba(35, 215, 255, 0.18), rgba(255, 79, 154, 0.14)),
+        linear-gradient(135deg, rgba(255, 255, 255, 0.18), var(--card-accent-soft)),
         #f5f2ea;
-    border-bottom: 2px solid var(--ink);
+    border-bottom: 3px solid var(--card-accent);
     display: flex;
     justify-content: center;
     overflow: hidden;
@@ -289,8 +311,8 @@
 }
 
 .sharktor-product-card__tags span {
-    background: var(--lime);
-    border: 1px solid var(--ink);
+    background: var(--card-accent-soft);
+    border: 1px solid var(--card-accent);
     font-size: 0.72rem;
     font-weight: 800;
     line-height: 1;
@@ -325,7 +347,7 @@
 }
 
 .sharktor-product-card__foot a {
-    background: var(--ink);
+    background: var(--card-accent);
     color: #fff;
     font-weight: 800;
     min-width: 76px;

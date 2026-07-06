@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.4
+ * Version: 0.1.5
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.4';
+    private const VERSION = '0.1.5';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
@@ -326,10 +326,15 @@ final class Sharktor_Storefront {
         $can_size = $this->attribute($product, 'pa_can-size');
         $sizes = $this->attribute($product, 'pa_size');
         $tags = array_filter([$style, $abv, $can_size ?: $sizes]);
+        $card_classes = ['sharktor-product-card'];
+        $style_class = $this->beer_style_class($product, $style);
+        if ($style_class) {
+            $card_classes[] = $style_class;
+        }
 
         ob_start();
         ?>
-        <article class="sharktor-product-card">
+        <article class="<?php echo esc_attr(implode(' ', $card_classes)); ?>">
             <a class="sharktor-product-card__image" href="<?php echo esc_url($product->get_permalink()); ?>">
                 <?php echo $image; ?>
             </a>
@@ -385,6 +390,48 @@ final class Sharktor_Storefront {
         }
 
         return $this->attribute($product, 'pa_abv');
+    }
+
+    private function beer_style_class(WC_Product $product, $style) {
+        if (!$this->is_beer_product($product)) {
+            return '';
+        }
+
+        $normalized = strtolower(remove_accents(implode(' ', array_filter([
+            (string) $style,
+            $product->get_name(),
+            wp_strip_all_tags($product->get_short_description()),
+        ]))));
+
+        if (preg_match('/\b(neipa|dipa|ipa)\b/', $normalized)) {
+            return 'sharktor-product-card--beer-ipa';
+        }
+
+        if (strpos($normalized, 'sour') !== false) {
+            return 'sharktor-product-card--beer-sour';
+        }
+
+        if (strpos($normalized, 'stout') !== false) {
+            return 'sharktor-product-card--beer-stout';
+        }
+
+        if (
+            strpos($normalized, 'pilsner') !== false ||
+            strpos($normalized, 'lager') !== false ||
+            strpos($normalized, 'larger') !== false ||
+            strpos($normalized, 'kolsch') !== false
+        ) {
+            return 'sharktor-product-card--beer-crisp';
+        }
+
+        return '';
+    }
+
+    private function is_beer_product(WC_Product $product) {
+        $product_id = $product->get_id();
+
+        return has_term(['beers-more', 'beer-packs'], 'product_cat', $product_id) ||
+            (bool) ($this->abv($product) || $product->get_attribute('pa_can-size') || $product->get_attribute('pa_style'));
     }
 }
 
