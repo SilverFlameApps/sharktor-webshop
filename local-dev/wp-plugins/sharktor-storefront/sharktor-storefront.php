@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.2
+ * Version: 0.1.3
  * Author: Sharktor Local Prototype
  */
 
@@ -11,8 +11,9 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.2';
+    private const VERSION = '0.1.3';
 
+    private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
     private const META_SHARKTOR = '_sharktor_featured_sharktor';
     private const META_NLC = '_sharktor_featured_nlc';
@@ -47,6 +48,13 @@ final class Sharktor_Storefront {
 
     public function render_product_fields() {
         echo '<div class="options_group">';
+        woocommerce_wp_text_input([
+            'id' => self::META_ABV,
+            'label' => __('ABV', 'sharktor-storefront'),
+            'description' => __('Free text value shown on beer cards and 3D can data, for example 6.2%.', 'sharktor-storefront'),
+            'desc_tip' => true,
+            'placeholder' => '6.2%',
+        ]);
         woocommerce_wp_checkbox([
             'id' => self::META_HOME,
             'label' => __('Feature on shared homepage', 'sharktor-storefront'),
@@ -66,6 +74,10 @@ final class Sharktor_Storefront {
     }
 
     public function save_product_fields($product) {
+        if (isset($_POST[self::META_ABV])) {
+            $product->update_meta_data(self::META_ABV, wc_clean(wp_unslash($_POST[self::META_ABV])));
+        }
+
         foreach ([self::META_HOME, self::META_SHARKTOR, self::META_NLC] as $key) {
             $product->update_meta_data($key, isset($_POST[$key]) ? 'yes' : 'no');
         }
@@ -245,7 +257,7 @@ final class Sharktor_Storefront {
 
     private function product_card(WC_Product $product) {
         $image = $product->get_image('woocommerce_thumbnail');
-        $abv = $this->attribute($product, 'pa_abv');
+        $abv = $this->abv($product);
         $style = $this->attribute($product, 'pa_style');
         $can_size = $this->attribute($product, 'pa_can-size');
         $sizes = $this->attribute($product, 'pa_size');
@@ -300,6 +312,15 @@ final class Sharktor_Storefront {
     private function attribute(WC_Product $product, $taxonomy) {
         $value = $product->get_attribute($taxonomy);
         return is_string($value) ? wp_strip_all_tags($value) : '';
+    }
+
+    private function abv(WC_Product $product) {
+        $value = $product->get_meta(self::META_ABV, true);
+        if (is_string($value) && trim($value) !== '') {
+            return wp_strip_all_tags($value);
+        }
+
+        return $this->attribute($product, 'pa_abv');
     }
 }
 

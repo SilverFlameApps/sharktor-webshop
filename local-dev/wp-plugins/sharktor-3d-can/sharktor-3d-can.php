@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor 3D Can Preview
  * Description: Adds a lightweight 3D can preview to WooCommerce beer product pages.
- * Version: 0.1.7
+ * Version: 0.1.8
  * Author: Sharktor Local Prototype
  */
 
@@ -21,14 +21,14 @@ final class Sharktor_3D_Can_Preview {
             'sharktor-3d-can',
             plugins_url('assets/can-viewer.css', __FILE__),
             [],
-            '0.1.7'
+            '0.1.8'
         );
 
         wp_register_script(
             'sharktor-3d-can',
             plugins_url('assets/can-viewer.js', __FILE__),
             [],
-            '0.1.7',
+            '0.1.8',
             true
         );
     }
@@ -58,7 +58,7 @@ final class Sharktor_3D_Can_Preview {
         wp_enqueue_script('sharktor-3d-can');
 
         $can_size = $this->get_attribute_text($product, 'pa_can-size');
-        $abv = $this->get_attribute_text($product, 'pa_abv');
+        $abv = $this->get_abv_text($product);
         $style = $this->get_attribute_text($product, 'pa_style');
 
         printf(
@@ -81,6 +81,7 @@ final class Sharktor_3D_Can_Preview {
 
         return (bool) (
             $product->get_attribute('pa_abv') ||
+            $product->get_meta('_sharktor_abv_text', true) ||
             $product->get_attribute('pa_can-size') ||
             $product->get_attribute('pa_style')
         );
@@ -89,6 +90,15 @@ final class Sharktor_3D_Can_Preview {
     private function get_attribute_text(WC_Product $product, $taxonomy) {
         $value = $product->get_attribute($taxonomy);
         return is_string($value) ? wp_strip_all_tags($value) : '';
+    }
+
+    private function get_abv_text(WC_Product $product) {
+        $value = $product->get_meta('_sharktor_abv_text', true);
+        if (is_string($value) && trim($value) !== '') {
+            return wp_strip_all_tags($value);
+        }
+
+        return $this->get_attribute_text($product, 'pa_abv');
     }
 }
 

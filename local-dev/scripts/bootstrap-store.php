@@ -84,6 +84,9 @@ function sharktor_product($data) {
     if (!empty($data['shipping_class_id'])) {
         $product->set_shipping_class_id($data['shipping_class_id']);
     }
+    if (array_key_exists('abv_text', $data)) {
+        $product->update_meta_data('_sharktor_abv_text', $data['abv_text']);
+    }
     $product->set_short_description($data['short']);
     $product->set_description($data['description']);
     $product->set_category_ids($data['categories']);
@@ -143,6 +146,7 @@ $products = [
         'featured' => true,
         'feature_home' => true,
         'feature_sharktor' => true,
+        'abv_text' => '6.2%',
         'shipping_class_id' => $shipping_beer,
         'short' => 'Prototype beer product with style, ABV, can size, stock, weight, and ingredients.',
         'description' => 'Local prototype product used to test WooCommerce beer fields, stock handling, and mixed-cart checkout.<br><br><strong>Ingredients:</strong> Water, <strong>barley</strong>, <strong>oats</strong>, hops, yeast.',
