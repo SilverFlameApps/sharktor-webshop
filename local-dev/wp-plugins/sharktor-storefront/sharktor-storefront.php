@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.1
+ * Version: 0.1.2
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.1';
+    private const VERSION = '0.1.2';
 
     private const META_HOME = '_sharktor_featured_home';
     private const META_SHARKTOR = '_sharktor_featured_sharktor';
@@ -139,7 +139,10 @@ final class Sharktor_Storefront {
             : 'Soft goods and strange little comforts, sharing checkout with the beer side.';
         $cta = $is_sharktor ? 'Browse beer' : 'Browse clothing';
         $products = $this->get_products($meta, [$category], 8);
-        $latest = $this->get_products('', [$category], 8);
+        $featured_ids = array_map(static function ($product) {
+            return $product instanceof WC_Product ? $product->get_id() : 0;
+        }, $products);
+        $latest = $this->get_products('', [$category], 8, array_filter($featured_ids));
 
         ob_start();
         ?>
@@ -167,13 +170,17 @@ final class Sharktor_Storefront {
                 <?php echo $this->render_product_section('Featured picks', 'Controlled from the product edit screen.', $products); ?>
             </div>
 
-            <?php echo $this->render_product_section('More to explore', 'Latest products from this storefront.', $latest); ?>
+            <?php
+            if ($latest) {
+                echo $this->render_product_section('More to explore', 'Latest products from this storefront.', $latest);
+            }
+            ?>
         </main>
         <?php
         return ob_get_clean();
     }
 
-    private function get_products($meta_key, array $categories, $limit) {
+    private function get_products($meta_key, array $categories, $limit, array $exclude_ids = []) {
         $query_args = [
             'status' => 'publish',
             'limit' => $limit,
@@ -181,6 +188,10 @@ final class Sharktor_Storefront {
             'order' => 'DESC',
             'return' => 'objects',
         ];
+
+        if ($exclude_ids) {
+            $query_args['exclude'] = array_values(array_unique(array_map('absint', $exclude_ids)));
+        }
 
         if ($categories) {
             $query_args['category'] = $categories;
