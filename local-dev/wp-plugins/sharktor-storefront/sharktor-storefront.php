@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.3
+ * Version: 0.1.4
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.3';
+    private const VERSION = '0.1.4';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
@@ -22,6 +22,8 @@ final class Sharktor_Storefront {
         add_shortcode('sharktor_storefront', [$this, 'render_shortcode']);
         add_action('wp_enqueue_scripts', [$this, 'register_assets']);
         add_filter('body_class', [$this, 'body_class']);
+        add_filter('woocommerce_variation_option_name', [$this, 'variation_option_name'], 10, 4);
+        add_filter('woocommerce_dropdown_variation_attribute_options_html', [$this, 'variation_dropdown_html'], 10, 2);
         add_action('woocommerce_product_options_general_product_data', [$this, 'render_product_fields']);
         add_action('woocommerce_admin_process_product_object', [$this, 'save_product_fields']);
     }
@@ -81,6 +83,68 @@ final class Sharktor_Storefront {
         foreach ([self::META_HOME, self::META_SHARKTOR, self::META_NLC] as $key) {
             $product->update_meta_data($key, isset($_POST[$key]) ? 'yes' : 'no');
         }
+    }
+
+    public function variation_option_name($name, $term = null, $attribute = '', $product = null) {
+        if (!$product instanceof WC_Product_Variable || !$this->is_size_attribute($attribute) || !$term || empty($term->slug)) {
+            return $name;
+        }
+
+        return $this->size_stock_label($product, $term, $name);
+    }
+
+    public function variation_dropdown_html($html, $args) {
+        $product = $args['product'] ?? null;
+        $attribute = $args['attribute'] ?? '';
+
+        if (!$product instanceof WC_Product_Variable || !$this->is_size_attribute($attribute)) {
+            return $html;
+        }
+
+        foreach ((array) ($args['options'] ?? []) as $option) {
+            $term = get_term_by('slug', $option, 'pa_size');
+            if (!$term || is_wp_error($term)) {
+                continue;
+            }
+
+            $label = $this->size_stock_label($product, $term, $term->name);
+            $html = str_replace(
+                '>' . esc_html($term->name) . '</option>',
+                '>' . esc_html($label) . '</option>',
+                $html
+            );
+        }
+
+        return $html;
+    }
+
+    private function size_stock_label(WC_Product_Variable $product, $term, $name) {
+        foreach ($product->get_children() as $variation_id) {
+            $variation = wc_get_product($variation_id);
+            if (!$variation instanceof WC_Product_Variation) {
+                continue;
+            }
+
+            $variation_attributes = $variation->get_attributes();
+            if (($variation_attributes['pa_size'] ?? '') !== $term->slug) {
+                continue;
+            }
+
+            if (!$variation->is_in_stock()) {
+                return sprintf('%s (sold out)', $name);
+            }
+
+            $stock = $variation->get_stock_quantity();
+            if ($stock !== null) {
+                return sprintf('%s (%d left)', $name, (int) $stock);
+            }
+        }
+
+        return $name;
+    }
+
+    private function is_size_attribute($attribute) {
+        return in_array($attribute, ['pa_size', 'attribute_pa_size'], true);
     }
 
     public function render_shortcode($atts) {

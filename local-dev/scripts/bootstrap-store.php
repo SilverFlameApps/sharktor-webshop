@@ -22,6 +22,7 @@ update_option('woocommerce_tax_display_cart', 'incl');
 update_option('woocommerce_enable_guest_checkout', 'yes');
 update_option('woocommerce_enable_checkout_login_reminder', 'no');
 update_option('woocommerce_manage_stock', 'yes');
+update_option('woocommerce_hide_out_of_stock_items', 'no');
 
 function sharktor_term($name, $taxonomy, $args = []) {
     $term = term_exists($name, $taxonomy);
@@ -71,14 +72,29 @@ function sharktor_attribute($label, $slug) {
 
 function sharktor_product($data) {
     $existing = wc_get_product_id_by_sku($data['sku']);
-    $product = $existing ? wc_get_product($existing) : new WC_Product_Simple();
+    $is_variable = !empty($data['variations']);
+    $product = null;
+
+    if ($existing) {
+        $product = $is_variable ? new WC_Product_Variable($existing) : new WC_Product_Simple($existing);
+    } else {
+        $product = $is_variable ? new WC_Product_Variable() : new WC_Product_Simple();
+    }
 
     $product->set_name($data['name']);
     $product->set_sku($data['sku']);
-    $product->set_regular_price((string) $data['price']);
-    $product->set_manage_stock(true);
-    $product->set_stock_quantity($data['stock']);
-    $product->set_stock_status($data['stock'] > 0 ? 'instock' : 'outofstock');
+    if ($is_variable) {
+        $total_stock = array_sum(array_map(static function ($variation) {
+            return (int) ($variation['stock'] ?? 0);
+        }, $data['variations']));
+        $product->set_manage_stock(false);
+        $product->set_stock_status($total_stock > 0 ? 'instock' : 'outofstock');
+    } else {
+        $product->set_regular_price((string) $data['price']);
+        $product->set_manage_stock(true);
+        $product->set_stock_quantity($data['stock']);
+        $product->set_stock_status($data['stock'] > 0 ? 'instock' : 'outofstock');
+    }
     $product->set_featured(!empty($data['featured']));
     $product->set_weight((string) $data['weight']);
     if (!empty($data['shipping_class_id'])) {
@@ -98,22 +114,77 @@ function sharktor_product($data) {
     if (!empty($data['attributes'])) {
         $attributes = [];
         foreach ($data['attributes'] as $taxonomy => $values) {
+            $term_ids = [];
             foreach ($values as $value) {
-                sharktor_term($value, $taxonomy);
+                $term_ids[] = sharktor_term($value, $taxonomy);
             }
 
             $attribute = new WC_Product_Attribute();
+            $attribute->set_id(wc_attribute_taxonomy_id_by_name($taxonomy));
             $attribute->set_name($taxonomy);
-            $attribute->set_options($values);
+            $attribute->set_options(array_filter($term_ids));
             $attribute->set_visible(true);
-            $attribute->set_variation(false);
+            $attribute->set_variation(!empty($data['variation_attributes']) && in_array($taxonomy, $data['variation_attributes'], true));
             $attributes[] = $attribute;
         }
         $product->set_attributes($attributes);
     }
 
     $product->save();
-    return $product->get_id();
+    $product_id = $product->get_id();
+
+    if ($is_variable) {
+        sharktor_sync_variations($product_id, $data);
+        WC_Product_Variable::sync($product_id);
+    }
+
+    return $product_id;
+}
+
+function sharktor_sync_variations($product_id, $data) {
+    $existing_variation_ids = wc_get_products([
+        'type' => 'variation',
+        'parent' => $product_id,
+        'limit' => -1,
+        'return' => 'ids',
+    ]);
+    $wanted_skus = [];
+
+    foreach ($data['variations'] as $variation_data) {
+        $variation_sku = $data['sku'] . '-' . strtoupper($variation_data['sku_suffix']);
+        $wanted_skus[] = $variation_sku;
+        $variation_id = wc_get_product_id_by_sku($variation_sku);
+        $variation = $variation_id ? new WC_Product_Variation($variation_id) : new WC_Product_Variation();
+
+        $variation->set_parent_id($product_id);
+        $variation->set_sku($variation_sku);
+        $variation->set_regular_price((string) ($variation_data['price'] ?? $data['price']));
+        $variation->set_manage_stock(true);
+        $variation->set_stock_quantity((int) $variation_data['stock']);
+        $variation->set_stock_status(((int) $variation_data['stock']) > 0 ? 'instock' : 'outofstock');
+        $variation->set_weight((string) ($variation_data['weight'] ?? $data['weight']));
+        if (!empty($data['shipping_class_id'])) {
+            $variation->set_shipping_class_id($data['shipping_class_id']);
+        }
+
+        $attributes = [];
+        foreach ($variation_data['attributes'] as $taxonomy => $value) {
+            $term_id = sharktor_term($value, $taxonomy);
+            $term = $term_id ? get_term($term_id, $taxonomy) : null;
+            if ($term && !is_wp_error($term)) {
+                $attributes[$taxonomy] = $term->slug;
+            }
+        }
+        $variation->set_attributes($attributes);
+        $variation->save();
+    }
+
+    foreach ($existing_variation_ids as $variation_id) {
+        $variation = wc_get_product($variation_id);
+        if ($variation instanceof WC_Product_Variation && !in_array($variation->get_sku(), $wanted_skus, true)) {
+            $variation->delete(true);
+        }
+    }
 }
 
 $brand_sharktor = sharktor_term('Sharktor Brewing', 'product_cat', ['slug' => 'sharktor-brewing']);
@@ -199,7 +270,6 @@ $products = [
         'sku' => 'NLC-DEMO-TEE',
         'name' => 'Next Level Cozy Tee',
         'price' => '199',
-        'stock' => 24,
         'weight' => '0.25',
         'featured' => true,
         'feature_home' => true,
@@ -212,6 +282,14 @@ $products = [
             $pa_brand => ['Next Level Cozy'],
             $pa_size => ['Small', 'Medium', 'Large', 'XLarge', 'XXLarge'],
             $pa_color => ['Black'],
+        ],
+        'variation_attributes' => [$pa_size],
+        'variations' => [
+            ['sku_suffix' => 'S', 'stock' => 2, 'attributes' => [$pa_size => 'Small']],
+            ['sku_suffix' => 'M', 'stock' => 3, 'attributes' => [$pa_size => 'Medium']],
+            ['sku_suffix' => 'L', 'stock' => 5, 'attributes' => [$pa_size => 'Large']],
+            ['sku_suffix' => 'XL', 'stock' => 0, 'attributes' => [$pa_size => 'XLarge']],
+            ['sku_suffix' => 'XXL', 'stock' => 10, 'attributes' => [$pa_size => 'XXLarge']],
         ],
     ],
     [
