@@ -1,0 +1,36 @@
+﻿# Dependencies
+node_modules/
+vendor/
+
+# Local WordPress / prototype installs
+wordpress/
+wp/
+wp-content/uploads/
+wp-content/cache/
+wp-config.php
+.htaccess
+
+# Local environment and secrets
+.env
+.env.*
+*.local
+*.secret
+
+# Logs, exports, and generated archives
+*.log
+*.sql
+*.sqlite
+*.zip
+*.tar
+*.tar.gz
+*.bak
+*.tmp
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Docker bind-mounted local data
+local-data/

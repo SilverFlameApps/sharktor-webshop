@@ -1,0 +1,31 @@
+services:
+  db:
+    volumes:
+      - sharktor_mariadb_fast:/var/lib/mysql
+      - ./local-dev/mariadb/performance.cnf:/etc/mysql/conf.d/performance.cnf:ro
+
+  wordpress:
+    volumes:
+      - sharktor_wordpress_fast:/var/www/html
+      - ./local-dev/wp-plugins/sharktor-storefront:/var/www/html/wp-content/plugins/sharktor-storefront:ro
+      - ./local-dev/wp-plugins/sharktor-3d-can:/var/www/html/wp-content/plugins/sharktor-3d-can:ro
+      - ./local-dev/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini:ro
+      - ./local-dev/php/opcache.ini:/usr/local/etc/php/conf.d/opcache.ini:ro
+
+  wpcli:
+    volumes:
+      - sharktor_wordpress_fast:/var/www/html
+      - ./local-dev/wp-plugins/sharktor-storefront:/var/www/html/wp-content/plugins/sharktor-storefront:ro
+      - ./local-dev/wp-plugins/sharktor-3d-can:/var/www/html/wp-content/plugins/sharktor-3d-can:ro
+      - ./local-dev/scripts:/opt/local-dev/scripts:ro
+      - ./local-data/wp-cli-cache:/tmp/wp-cli-cache
+      - ./local-dev/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini:ro
+      - ./local-dev/php/opcache.ini:/usr/local/etc/php/conf.d/opcache.ini:ro
+
+volumes:
+  sharktor_wordpress_fast:
+    name: sharktor_wordpress_fast
+    external: true
+  sharktor_mariadb_fast:
+    name: sharktor_mariadb_fast
+    external: true

@@ -1,0 +1,47 @@
+{
+  "USP_SETTINGS_01_TEXT": {
+    "value": "Nano Brewery from Amager"
+  },
+  "USP_SETTINGS_01_SUBTEXT": {
+    "value": "Always new and Exciting beers to try"
+  },
+  "USP_SETTINGS_01_LINK": {
+    "value": "https://shop103401.mywebshop.io/shop/3-oel/"
+  },
+  "USP_SETTINGS_02_TEXT": {
+    "value": "Free delivery to CPH Zip code 2300"
+  },
+  "USP_SETTINGS_02_SUBTEXT": {
+    "value": "Free DK Shipping for orders over 599DKK"
+  },
+  "USP_SETTINGS_02_LINK": {
+    "value": "#"
+  },
+  "USP_SETTINGS_03_TEXT": {
+    "value": "Unique Sharktor Merch"
+  },
+  "USP_SETTINGS_03_SUBTEXT": {
+    "value": "Socks, Shirts and much much more!"
+  },
+  "USP_SETTINGS_03_LINK": {
+    "value": "https://shop103401.mywebshop.io/shop/10-merch/"
+  },
+  "USP_SETTINGS_04_TEXT": {
+    "value": "Shop with Next Level Cozy"
+  },
+  "USP_SETTINGS_04_SUBTEXT": {
+    "value": "Combined shopping basket and shipping"
+  },
+  "USP_SETTINGS_04_LINK": {
+    "value": "https://shop103401.mywebshop.io/?store=3&lang=UK3"
+  },
+  "SEE_ALL": {
+    "value": "See All"
+  },
+  "SHOP_BY_CATEGORY": {
+    "value": "Shop by Category"
+  },
+  "PRODUCT_CATALOG_FOCUS_FRONTPAGE_HEADLINE": {
+    "value": "A Small Selection from the Shop"
+  }
+}

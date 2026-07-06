@@ -1,0 +1,295 @@
+<?php
+/**
+ * Plugin Name: Sharktor Storefront
+ * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
+ * Version: 0.1.1
+ * Author: Sharktor Local Prototype
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+final class Sharktor_Storefront {
+    private const VERSION = '0.1.1';
+
+    private const META_HOME = '_sharktor_featured_home';
+    private const META_SHARKTOR = '_sharktor_featured_sharktor';
+    private const META_NLC = '_sharktor_featured_nlc';
+
+    public function __construct() {
+        add_shortcode('sharktor_storefront', [$this, 'render_shortcode']);
+        add_action('wp_enqueue_scripts', [$this, 'register_assets']);
+        add_filter('body_class', [$this, 'body_class']);
+        add_action('woocommerce_product_options_general_product_data', [$this, 'render_product_fields']);
+        add_action('woocommerce_admin_process_product_object', [$this, 'save_product_fields']);
+    }
+
+    public function body_class($classes) {
+        if (is_singular()) {
+            $post = get_post();
+            if ($post && has_shortcode($post->post_content, 'sharktor_storefront')) {
+                $classes[] = 'sharktor-storefront-page';
+            }
+        }
+
+        return $classes;
+    }
+
+    public function register_assets() {
+        wp_register_style(
+            'sharktor-storefront',
+            plugins_url('assets/storefront.css', __FILE__),
+            [],
+            self::VERSION
+        );
+    }
+
+    public function render_product_fields() {
+        echo '<div class="options_group">';
+        woocommerce_wp_checkbox([
+            'id' => self::META_HOME,
+            'label' => __('Feature on shared homepage', 'sharktor-storefront'),
+            'description' => __('Show this product in the main Sharktor/NLC highlight section.', 'sharktor-storefront'),
+        ]);
+        woocommerce_wp_checkbox([
+            'id' => self::META_SHARKTOR,
+            'label' => __('Feature on Sharktor Brewing', 'sharktor-storefront'),
+            'description' => __('Show this product on the Sharktor Brewing storefront.', 'sharktor-storefront'),
+        ]);
+        woocommerce_wp_checkbox([
+            'id' => self::META_NLC,
+            'label' => __('Feature on Next Level Cozy', 'sharktor-storefront'),
+            'description' => __('Show this product on the Next Level Cozy storefront.', 'sharktor-storefront'),
+        ]);
+        echo '</div>';
+    }
+
+    public function save_product_fields($product) {
+        foreach ([self::META_HOME, self::META_SHARKTOR, self::META_NLC] as $key) {
+            $product->update_meta_data($key, isset($_POST[$key]) ? 'yes' : 'no');
+        }
+    }
+
+    public function render_shortcode($atts) {
+        if (!class_exists('WooCommerce')) {
+            return '';
+        }
+
+        wp_enqueue_style('sharktor-storefront');
+
+        $atts = shortcode_atts([
+            'brand' => 'home',
+        ], $atts, 'sharktor_storefront');
+
+        $brand = sanitize_key($atts['brand']);
+
+        if ($brand === 'next-level-cozy' || $brand === 'nlc') {
+            return $this->render_brand_page('nlc');
+        }
+
+        if ($brand === 'sharktor' || $brand === 'sharktor-brewing') {
+            return $this->render_brand_page('sharktor');
+        }
+
+        return $this->render_home_page();
+    }
+
+    private function render_home_page() {
+        $products = $this->get_products(self::META_HOME, [], 8);
+
+        ob_start();
+        ?>
+        <main class="sharktor-front sharktor-front--home">
+            <section class="sharktor-hero sharktor-hero--home">
+                <div class="sharktor-hero__copy">
+                    <p class="sharktor-kicker">Two brands. One basket.</p>
+                    <h1>Fresh beer, loud labels, cozy gear.</h1>
+                    <p>Shop Sharktor Brewing cans, packs, hot sauce, and Next Level Cozy merch in one shared checkout.</p>
+                    <div class="sharktor-actions">
+                        <a class="sharktor-button sharktor-button--primary" href="/sharktor-brewing/">Shop beer</a>
+                        <a class="sharktor-button sharktor-button--ghost" href="/next-level-cozy/">Shop cozy</a>
+                    </div>
+                </div>
+                <div class="sharktor-hero__brands" aria-label="Storefronts">
+                    <?php echo $this->brand_card('Sharktor Brewing', 'Small batch beer from Amager', '/sharktor-brewing/', 'sharktor'); ?>
+                    <?php echo $this->brand_card('Next Level Cozy', 'Clothing, socks, and merch', '/next-level-cozy/', 'nlc'); ?>
+                </div>
+            </section>
+
+            <?php echo $this->render_product_section('Highlighted now', 'Feature products from either storefront and they appear here.', $products); ?>
+
+            <section class="sharktor-front__split">
+                <?php echo $this->mini_collection('Beer & More', 'ABV, style, can size, and the 3D can preview on beer pages.', '/product-category/sharktor-brewing/beers-more/'); ?>
+                <?php echo $this->mini_collection('Clothing & Merch', 'Sizes, stock, shared cart, and DK/EU shipping.', '/product-category/next-level-cozy/'); ?>
+                <?php echo $this->mini_collection('Mixed Basket', 'Beer and clothing can travel through one checkout flow.', '/cart/'); ?>
+            </section>
+        </main>
+        <?php
+        return ob_get_clean();
+    }
+
+    private function render_brand_page($brand) {
+        $is_sharktor = $brand === 'sharktor';
+        $meta = $is_sharktor ? self::META_SHARKTOR : self::META_NLC;
+        $category = $is_sharktor ? 'sharktor-brewing' : 'next-level-cozy';
+        $title = $is_sharktor ? 'Sharktor Brewing' : 'Next Level Cozy';
+        $subtitle = $is_sharktor
+            ? 'Colorful cans, crisp beer data, hot sauce, packs, and merch.'
+            : 'Soft goods and strange little comforts, sharing checkout with the beer side.';
+        $cta = $is_sharktor ? 'Browse beer' : 'Browse clothing';
+        $products = $this->get_products($meta, [$category], 8);
+        $latest = $this->get_products('', [$category], 8);
+
+        ob_start();
+        ?>
+        <main class="sharktor-front sharktor-front--<?php echo esc_attr($brand); ?>">
+            <section class="sharktor-hero sharktor-hero--<?php echo esc_attr($brand); ?>">
+                <div class="sharktor-hero__copy">
+                    <p class="sharktor-kicker"><?php echo esc_html($is_sharktor ? 'Nano brewery from Amager' : 'Next Level Cozy storefront'); ?></p>
+                    <h1><?php echo esc_html($title); ?></h1>
+                    <p><?php echo esc_html($subtitle); ?></p>
+                    <div class="sharktor-actions">
+                        <a class="sharktor-button sharktor-button--primary" href="#featured-products"><?php echo esc_html($cta); ?></a>
+                        <a class="sharktor-button sharktor-button--ghost" href="<?php echo esc_url($is_sharktor ? '/next-level-cozy/' : '/sharktor-brewing/'); ?>">
+                            <?php echo esc_html($is_sharktor ? 'Visit Next Level Cozy' : 'Visit Sharktor Brewing'); ?>
+                        </a>
+                    </div>
+                </div>
+                <div class="sharktor-hero__poster" aria-hidden="true">
+                    <span><?php echo esc_html($is_sharktor ? '44cl / 33cl' : 'S / M / L / XL'); ?></span>
+                    <strong><?php echo esc_html($is_sharktor ? 'Fresh drops' : 'Cozy drops'); ?></strong>
+                    <em><?php echo esc_html($is_sharktor ? 'Beer + merch' : 'Merch + beer'); ?></em>
+                </div>
+            </section>
+
+            <div id="featured-products">
+                <?php echo $this->render_product_section('Featured picks', 'Controlled from the product edit screen.', $products); ?>
+            </div>
+
+            <?php echo $this->render_product_section('More to explore', 'Latest products from this storefront.', $latest); ?>
+        </main>
+        <?php
+        return ob_get_clean();
+    }
+
+    private function get_products($meta_key, array $categories, $limit) {
+        $query_args = [
+            'status' => 'publish',
+            'limit' => $limit,
+            'orderby' => 'menu_order date',
+            'order' => 'DESC',
+            'return' => 'objects',
+        ];
+
+        if ($categories) {
+            $query_args['category'] = $categories;
+        }
+
+        if ($meta_key) {
+            $query_args['meta_key'] = $meta_key;
+            $query_args['meta_value'] = 'yes';
+        }
+
+        $products = wc_get_products($query_args);
+
+        if (!$products && $meta_key) {
+            unset($query_args['meta_key'], $query_args['meta_value']);
+            $query_args['featured'] = true;
+            $products = wc_get_products($query_args);
+        }
+
+        if (!$products && $meta_key) {
+            unset($query_args['featured']);
+            $products = wc_get_products($query_args);
+        }
+
+        return $products;
+    }
+
+    private function render_product_section($title, $intro, array $products) {
+        ob_start();
+        ?>
+        <section class="sharktor-products">
+            <div class="sharktor-section-head">
+                <p class="sharktor-kicker">Store picks</p>
+                <h2><?php echo esc_html($title); ?></h2>
+                <p><?php echo esc_html($intro); ?></p>
+            </div>
+            <div class="sharktor-product-grid">
+                <?php
+                if ($products) {
+                    foreach ($products as $product) {
+                        echo $this->product_card($product);
+                    }
+                } else {
+                    echo '<p class="sharktor-empty">No products found yet.</p>';
+                }
+                ?>
+            </div>
+        </section>
+        <?php
+        return ob_get_clean();
+    }
+
+    private function product_card(WC_Product $product) {
+        $image = $product->get_image('woocommerce_thumbnail');
+        $abv = $this->attribute($product, 'pa_abv');
+        $style = $this->attribute($product, 'pa_style');
+        $can_size = $this->attribute($product, 'pa_can-size');
+        $sizes = $this->attribute($product, 'pa_size');
+        $tags = array_filter([$style, $abv, $can_size ?: $sizes]);
+
+        ob_start();
+        ?>
+        <article class="sharktor-product-card">
+            <a class="sharktor-product-card__image" href="<?php echo esc_url($product->get_permalink()); ?>">
+                <?php echo $image; ?>
+            </a>
+            <div class="sharktor-product-card__body">
+                <div class="sharktor-product-card__tags">
+                    <?php foreach ($tags as $tag) : ?>
+                        <span><?php echo esc_html($tag); ?></span>
+                    <?php endforeach; ?>
+                </div>
+                <h3><a href="<?php echo esc_url($product->get_permalink()); ?>"><?php echo esc_html($product->get_name()); ?></a></h3>
+                <p><?php echo wp_kses_post(wp_trim_words($product->get_short_description(), 18)); ?></p>
+                <div class="sharktor-product-card__foot">
+                    <strong><?php echo wp_kses_post($product->get_price_html()); ?></strong>
+                    <a href="<?php echo esc_url($product->get_permalink()); ?>">View</a>
+                </div>
+            </div>
+        </article>
+        <?php
+        return ob_get_clean();
+    }
+
+    private function brand_card($title, $text, $url, $tone) {
+        ob_start();
+        ?>
+        <a class="sharktor-brand-card sharktor-brand-card--<?php echo esc_attr($tone); ?>" href="<?php echo esc_url($url); ?>">
+            <span><?php echo esc_html($title); ?></span>
+            <strong><?php echo esc_html($text); ?></strong>
+        </a>
+        <?php
+        return ob_get_clean();
+    }
+
+    private function mini_collection($title, $text, $url) {
+        ob_start();
+        ?>
+        <a class="sharktor-mini" href="<?php echo esc_url($url); ?>">
+            <span><?php echo esc_html($title); ?></span>
+            <p><?php echo esc_html($text); ?></p>
+        </a>
+        <?php
+        return ob_get_clean();
+    }
+
+    private function attribute(WC_Product $product, $taxonomy) {
+        $value = $product->get_attribute($taxonomy);
+        return is_string($value) ? wp_strip_all_tags($value) : '';
+    }
+}
+
+new Sharktor_Storefront();
