@@ -263,8 +263,8 @@
 }
 
 .sharktor-product-card--beer-stout {
-    --card-accent: #111116;
-    --card-accent-soft: #e9e6df;
+    --card-accent: #6f3f22;
+    --card-accent-soft: #f1dfd0;
 }
 
 .sharktor-product-card--beer-crisp {
@@ -346,14 +346,29 @@
     padding-top: 8px;
 }
 
-.sharktor-product-card__foot a {
+.sharktor-product-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.sharktor-product-card__view,
+.sharktor-product-card__quick {
+    align-items: center;
     background: var(--card-accent);
+    border: 2px solid var(--card-accent);
     color: #fff;
+    display: inline-flex;
     font-weight: 800;
-    min-width: 76px;
-    padding: 9px 12px;
-    text-align: center;
+    min-height: 42px;
+    padding: 0 12px;
     text-decoration: none;
+}
+
+.sharktor-product-card__quick {
+    background: #fff;
+    color: var(--card-accent);
 }
 
 .sharktor-front__split {

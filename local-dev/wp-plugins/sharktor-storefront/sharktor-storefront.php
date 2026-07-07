@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.5
+ * Version: 0.1.6
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.5';
+    private const VERSION = '0.1.6';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
@@ -322,7 +322,7 @@ final class Sharktor_Storefront {
     private function product_card(WC_Product $product) {
         $image = $product->get_image('woocommerce_thumbnail');
         $abv = $this->abv($product);
-        $style = $this->attribute($product, 'pa_style');
+        $style = $this->beer_style($product);
         $can_size = $this->attribute($product, 'pa_can-size');
         $sizes = $this->attribute($product, 'pa_size');
         $tags = array_filter([$style, $abv, $can_size ?: $sizes]);
@@ -348,7 +348,10 @@ final class Sharktor_Storefront {
                 <p><?php echo wp_kses_post(wp_trim_words($product->get_short_description(), 18)); ?></p>
                 <div class="sharktor-product-card__foot">
                     <strong><?php echo wp_kses_post($product->get_price_html()); ?></strong>
-                    <a href="<?php echo esc_url($product->get_permalink()); ?>">View</a>
+                    <div class="sharktor-product-card__actions">
+                        <?php echo $this->quick_add_link($product); ?>
+                        <a class="sharktor-product-card__view" href="<?php echo esc_url($product->get_permalink()); ?>">View</a>
+                    </div>
                 </div>
             </div>
         </article>
@@ -381,6 +384,40 @@ final class Sharktor_Storefront {
     private function attribute(WC_Product $product, $taxonomy) {
         $value = $product->get_attribute($taxonomy);
         return is_string($value) ? wp_strip_all_tags($value) : '';
+    }
+
+    private function beer_style(WC_Product $product) {
+        foreach (['pa_beer-style', 'pa_style'] as $taxonomy) {
+            $value = $this->attribute($product, $taxonomy);
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return '';
+    }
+
+    private function quick_add_link(WC_Product $product) {
+        if (!$product->is_purchasable() || !$product->is_in_stock()) {
+            return '';
+        }
+
+        if (!$product->is_type('simple')) {
+            return sprintf(
+                '<a class="sharktor-product-card__quick sharktor-product-card__quick--select" href="%s">%s</a>',
+                esc_url($product->get_permalink()),
+                esc_html__('Select', 'sharktor-storefront')
+            );
+        }
+
+        return sprintf(
+            '<a href="%s" data-quantity="1" class="sharktor-product-card__quick add_to_cart_button ajax_add_to_cart" data-product_id="%d" data-product_sku="%s" aria-label="%s" rel="nofollow">%s</a>',
+            esc_url($product->add_to_cart_url()),
+            esc_attr($product->get_id()),
+            esc_attr($product->get_sku()),
+            esc_attr(sprintf(__('Add "%s" to your cart', 'sharktor-storefront'), $product->get_name())),
+            esc_html__('Quick add', 'sharktor-storefront')
+        );
     }
 
     private function abv(WC_Product $product) {
@@ -431,7 +468,7 @@ final class Sharktor_Storefront {
         $product_id = $product->get_id();
 
         return has_term(['beers-more', 'beer-packs'], 'product_cat', $product_id) ||
-            (bool) ($this->abv($product) || $product->get_attribute('pa_can-size') || $product->get_attribute('pa_style'));
+            (bool) ($this->abv($product) || $product->get_attribute('pa_can-size') || $this->beer_style($product));
     }
 }
 
