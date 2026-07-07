@@ -123,4 +123,30 @@
 
         input.form.submit();
     });
+
+    function placeCurrencySwitcher() {
+        const switcher = document.querySelector('.sharktor-currency-switcher');
+        if (!switcher) {
+            return;
+        }
+
+        const account = document.querySelector('.wp-block-woocommerce-customer-account');
+        const navGroup = document.querySelector('header .wp-block-group.is-content-justification-right') ||
+            document.querySelector('header .wp-block-navigation') ||
+            document.querySelector('.wp-site-blocks > header');
+
+        if (account && account.parentElement) {
+            account.parentElement.insertBefore(switcher, account);
+        } else if (navGroup) {
+            navGroup.appendChild(switcher);
+        }
+
+        switcher.classList.remove('is-pending');
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', placeCurrencySwitcher);
+    } else {
+        placeCurrencySwitcher();
+    }
 })();
