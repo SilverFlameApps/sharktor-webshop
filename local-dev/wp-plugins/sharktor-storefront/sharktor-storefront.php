@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.7
+ * Version: 0.1.8
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.7';
+    private const VERSION = '0.1.8';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';

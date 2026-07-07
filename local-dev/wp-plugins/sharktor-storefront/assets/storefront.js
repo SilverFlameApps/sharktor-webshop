@@ -18,6 +18,31 @@
         }
     }
 
+    function refreshCartDisplay(data) {
+        if (data && typeof data.cartCount !== 'undefined') {
+            document.querySelectorAll('.cart-contents .count, .cart-count, [data-cart-count]').forEach((element) => {
+                element.textContent = String(data.cartCount);
+                if (element.hasAttribute('data-cart-count')) {
+                    element.setAttribute('data-cart-count', String(data.cartCount));
+                }
+            });
+
+            document.querySelectorAll('a[href*="/cart/"]').forEach((link) => {
+                if (!link.dataset.sharktorCartLabel) {
+                    link.dataset.sharktorCartLabel = link.textContent.trim() || 'Cart';
+                }
+
+                link.textContent = data.cartCount > 0
+                    ? `${link.dataset.sharktorCartLabel} (${data.cartCount})`
+                    : link.dataset.sharktorCartLabel;
+            });
+        }
+
+        if (window.jQuery && window.jQuery(document.body).trigger) {
+            window.jQuery(document.body).trigger('wc_fragment_refresh');
+        }
+    }
+
     function updateQuantity(control, quantity) {
         const ajaxUrl = settings.ajaxUrl || (window.woocommerce_params && window.woocommerce_params.ajax_url) || '/wp-admin/admin-ajax.php';
         const nonce = settings.nonce || control.dataset.nonce || '';
@@ -49,6 +74,7 @@
                 }
 
                 setQuantity(control, data.data.quantity);
+                refreshCartDisplay(data.data);
                 document.body.dispatchEvent(new CustomEvent('sharktor:cart-updated', { detail: data.data }));
             })
             .catch(() => {
