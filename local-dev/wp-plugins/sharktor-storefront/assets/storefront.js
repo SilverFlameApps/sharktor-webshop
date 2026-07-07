@@ -41,6 +41,13 @@
         if (window.jQuery && window.jQuery(document.body).trigger) {
             window.jQuery(document.body).trigger('wc_fragment_refresh');
         }
+
+        document.body.dispatchEvent(new CustomEvent('wc-blocks_added_to_cart', {
+            bubbles: true,
+            detail: {
+                preserveCartData: false,
+            },
+        }));
     }
 
     function updateQuantity(control, quantity) {

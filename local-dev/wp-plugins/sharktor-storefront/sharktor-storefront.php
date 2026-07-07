@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.8
+ * Version: 0.1.9
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.8';
+    private const VERSION = '0.1.9';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
@@ -539,13 +539,16 @@ final class Sharktor_Storefront {
             return 'sharktor-product-card--beer-stout';
         }
 
+        if (strpos($normalized, 'kolsch') !== false) {
+            return 'sharktor-product-card--beer-crisp';
+        }
+
         if (
             strpos($normalized, 'pilsner') !== false ||
             strpos($normalized, 'lager') !== false ||
-            strpos($normalized, 'larger') !== false ||
-            strpos($normalized, 'kolsch') !== false
+            strpos($normalized, 'larger') !== false
         ) {
-            return 'sharktor-product-card--beer-crisp';
+            return 'sharktor-product-card--beer-lager';
         }
 
         return '';
