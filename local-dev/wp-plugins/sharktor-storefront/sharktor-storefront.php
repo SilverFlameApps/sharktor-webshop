@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.9
+ * Version: 0.2.0
  * Author: Sharktor Local Prototype
  */
 
@@ -11,14 +11,18 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.9';
+    private const VERSION = '0.2.0';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
     private const META_SHARKTOR = '_sharktor_featured_sharktor';
     private const META_NLC = '_sharktor_featured_nlc';
 
+    private static $instance = null;
+
     public function __construct() {
+        self::$instance = $this;
+
         add_shortcode('sharktor_storefront', [$this, 'render_shortcode']);
         add_action('wp_enqueue_scripts', [$this, 'register_assets']);
         add_filter('body_class', [$this, 'body_class']);
@@ -28,6 +32,12 @@ final class Sharktor_Storefront {
         add_action('woocommerce_admin_process_product_object', [$this, 'save_product_fields']);
         add_action('wp_ajax_sharktor_storefront_set_cart_quantity', [$this, 'set_cart_quantity']);
         add_action('wp_ajax_nopriv_sharktor_storefront_set_cart_quantity', [$this, 'set_cart_quantity']);
+        add_filter('render_block_woocommerce/product-collection', [$this, 'render_shop_collection'], 20, 2);
+        add_filter('template_include', [$this, 'shop_template'], 50);
+    }
+
+    public static function instance() {
+        return self::$instance;
     }
 
     public function body_class($classes) {
@@ -56,6 +66,11 @@ final class Sharktor_Storefront {
             self::VERSION,
             true
         );
+
+        if (function_exists('is_shop') && is_shop()) {
+            wp_enqueue_style('sharktor-storefront');
+            wp_enqueue_script('sharktor-storefront');
+        }
     }
 
     public function render_product_fields() {
@@ -190,6 +205,91 @@ final class Sharktor_Storefront {
         return $this->render_home_page();
     }
 
+    public function render_shop_collection($block_content, $block) {
+        if (!function_exists('is_shop') || !is_shop()) {
+            return $block_content;
+        }
+
+        wp_enqueue_style('sharktor-storefront');
+        wp_enqueue_script('sharktor-storefront');
+
+        return $this->render_shop_page();
+    }
+
+    public function render_shop_page() {
+        $filters = $this->shop_filters();
+        $products = $this->get_shop_products($filters);
+
+        ob_start();
+        ?>
+        <main class="sharktor-front sharktor-shop">
+            <section class="sharktor-shop__head">
+                <p class="sharktor-kicker">Shared basket</p>
+                <h1>Shop</h1>
+                <p>Beer, packs, hot sauce, clothing, and merch with one cart.</p>
+            </section>
+
+            <form class="sharktor-shop-filter" method="get" action="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">
+                <fieldset class="sharktor-shop-filter__group sharktor-shop-filter__group--brand">
+                    <legend>Storefront</legend>
+                    <?php foreach ($this->brand_filter_options() as $value => $label) : ?>
+                        <label class="<?php echo esc_attr($filters['brand'] === $value ? 'is-active' : ''); ?>">
+                            <input type="radio" name="brand" value="<?php echo esc_attr($value); ?>" <?php checked($filters['brand'], $value); ?>>
+                            <span><?php echo esc_html($label); ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </fieldset>
+
+                <fieldset class="sharktor-shop-filter__group">
+                    <legend>Beer filters</legend>
+                    <label class="<?php echo esc_attr($filters['style'] === 'ipa' ? 'is-active' : ''); ?>">
+                        <input type="checkbox" name="style" value="ipa" <?php checked($filters['style'], 'ipa'); ?>>
+                        <span>IPA only</span>
+                    </label>
+                    <label class="<?php echo esc_attr($filters['below6'] ? 'is-active' : ''); ?>">
+                        <input type="checkbox" name="below6" value="1" <?php checked($filters['below6']); ?>>
+                        <span>Below 6%</span>
+                    </label>
+                </fieldset>
+
+                <button class="sharktor-shop-filter__submit" type="submit">Apply</button>
+                <a class="sharktor-shop-filter__reset" href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">Reset</a>
+            </form>
+
+            <section class="sharktor-products sharktor-shop__products">
+                <div class="sharktor-section-head">
+                    <p class="sharktor-kicker">Products</p>
+                    <h2><?php echo esc_html($this->shop_results_title($filters, count($products))); ?></h2>
+                    <p><?php echo esc_html($this->shop_results_intro($filters)); ?></p>
+                </div>
+                <div class="sharktor-product-grid">
+                    <?php
+                    if ($products) {
+                        foreach ($products as $product) {
+                            echo $this->product_card($product);
+                        }
+                    } else {
+                        echo '<p class="sharktor-empty">No products matched those filters.</p>';
+                    }
+                    ?>
+                </div>
+            </section>
+        </main>
+        <?php
+        return ob_get_clean();
+    }
+
+    public function shop_template($template) {
+        if (function_exists('is_shop') && is_shop()) {
+            $shop_template = __DIR__ . '/templates/shop.php';
+            if (file_exists($shop_template)) {
+                return $shop_template;
+            }
+        }
+
+        return $template;
+    }
+
     private function render_home_page() {
         $products = $this->get_products(self::META_HOME, [], 8);
 
@@ -311,6 +411,74 @@ final class Sharktor_Storefront {
         }
 
         return $products;
+    }
+
+    private function get_shop_products(array $filters) {
+        $categories = [];
+        if ($filters['brand'] === 'sharktor') {
+            $categories[] = 'sharktor-brewing';
+        } elseif ($filters['brand'] === 'nlc') {
+            $categories[] = 'next-level-cozy';
+        }
+
+        $products = $this->get_products('', $categories, 48);
+
+        return array_values(array_filter($products, function ($product) use ($filters) {
+            if (!$product instanceof WC_Product) {
+                return false;
+            }
+
+            if ($filters['style'] === 'ipa' && !$this->is_ipa_style($product)) {
+                return false;
+            }
+
+            if ($filters['below6'] && !$this->is_below_abv($product, 6.0)) {
+                return false;
+            }
+
+            return true;
+        }));
+    }
+
+    private function shop_filters() {
+        $brand = isset($_GET['brand']) ? sanitize_key(wp_unslash($_GET['brand'])) : 'both';
+        if (!array_key_exists($brand, $this->brand_filter_options())) {
+            $brand = 'both';
+        }
+
+        $style = isset($_GET['style']) ? sanitize_key(wp_unslash($_GET['style'])) : '';
+        $below6 = isset($_GET['below6']) && wc_string_to_bool(wp_unslash($_GET['below6']));
+
+        return [
+            'brand' => $brand,
+            'style' => $style === 'ipa' ? 'ipa' : '',
+            'below6' => $below6,
+        ];
+    }
+
+    private function brand_filter_options() {
+        return [
+            'both' => 'Both',
+            'sharktor' => 'Sharktor Brewing',
+            'nlc' => 'Next Level Cozy',
+        ];
+    }
+
+    private function shop_results_title(array $filters, $count) {
+        $brand_label = $this->brand_filter_options()[$filters['brand']] ?? 'Both';
+        return sprintf('%s products (%d)', $brand_label, $count);
+    }
+
+    private function shop_results_intro(array $filters) {
+        $parts = [];
+        if ($filters['style'] === 'ipa') {
+            $parts[] = 'IPA beers';
+        }
+        if ($filters['below6']) {
+            $parts[] = 'below 6% ABV';
+        }
+
+        return $parts ? 'Showing ' . implode(' and ', $parts) . '.' : 'Use the filters to narrow the shared shop.';
     }
 
     private function render_product_section($title, $intro, array $products) {
@@ -514,6 +682,25 @@ final class Sharktor_Storefront {
         }
 
         return $this->attribute($product, 'pa_abv');
+    }
+
+    private function is_ipa_style(WC_Product $product) {
+        $style = strtolower(remove_accents($this->beer_style($product)));
+        return (bool) preg_match('/(^|[^a-z])ipa([^a-z]|$)/', $style);
+    }
+
+    private function is_below_abv(WC_Product $product, $limit) {
+        $abv = $this->abv_number($product);
+        return $abv !== null && $abv < $limit;
+    }
+
+    private function abv_number(WC_Product $product) {
+        $abv = str_replace(',', '.', $this->abv($product));
+        if (preg_match('/\d+(?:\.\d+)?/', $abv, $match)) {
+            return (float) $match[0];
+        }
+
+        return null;
     }
 
     private function beer_style_class(WC_Product $product, $style) {
