@@ -1,0 +1,84 @@
+(function () {
+    const settings = window.sharktorStorefront || {};
+
+    function setBusy(control, busy) {
+        control.classList.toggle('is-busy', busy);
+        control.querySelectorAll('button').forEach((button) => {
+            button.disabled = busy;
+        });
+    }
+
+    function setQuantity(control, quantity) {
+        const safeQuantity = Math.max(0, parseInt(quantity, 10) || 0);
+        control.dataset.quantity = String(safeQuantity);
+        control.classList.toggle('is-active', safeQuantity > 0);
+        const count = control.querySelector('.sharktor-card-cart__count');
+        if (count) {
+            count.textContent = String(safeQuantity);
+        }
+    }
+
+    function updateQuantity(control, quantity) {
+        const ajaxUrl = settings.ajaxUrl || (window.woocommerce_params && window.woocommerce_params.ajax_url) || '/wp-admin/admin-ajax.php';
+        const nonce = settings.nonce || control.dataset.nonce || '';
+
+        if (!ajaxUrl || !nonce) {
+            return;
+        }
+
+        const body = new URLSearchParams();
+        body.set('action', 'sharktor_storefront_set_cart_quantity');
+        body.set('nonce', nonce);
+        body.set('product_id', control.dataset.productId || '');
+        body.set('quantity', String(Math.max(0, quantity)));
+
+        setBusy(control, true);
+
+        fetch(ajaxUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            },
+            body: body.toString(),
+        })
+            .then((response) => response.json())
+            .then((data) => {
+                if (!data || !data.success) {
+                    throw new Error('Cart update failed');
+                }
+
+                setQuantity(control, data.data.quantity);
+                document.body.dispatchEvent(new CustomEvent('sharktor:cart-updated', { detail: data.data }));
+            })
+            .catch(() => {
+                control.classList.add('has-error');
+                window.setTimeout(() => control.classList.remove('has-error'), 1400);
+            })
+            .finally(() => setBusy(control, false));
+    }
+
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('.sharktor-card-cart button');
+        if (!button) {
+            return;
+        }
+
+        const control = button.closest('.sharktor-card-cart');
+        const quantity = parseInt(control.dataset.quantity, 10) || 0;
+
+        if (button.classList.contains('sharktor-card-cart__quick')) {
+            updateQuantity(control, 1);
+            return;
+        }
+
+        if (button.classList.contains('sharktor-card-cart__minus')) {
+            updateQuantity(control, quantity - 1);
+            return;
+        }
+
+        if (button.classList.contains('sharktor-card-cart__plus')) {
+            updateQuantity(control, quantity + 1);
+        }
+    });
+})();

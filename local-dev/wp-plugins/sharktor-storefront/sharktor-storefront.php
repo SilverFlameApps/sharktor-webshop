@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.1.6
+ * Version: 0.1.7
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.1.6';
+    private const VERSION = '0.1.7';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
@@ -26,6 +26,8 @@ final class Sharktor_Storefront {
         add_filter('woocommerce_dropdown_variation_attribute_options_html', [$this, 'variation_dropdown_html'], 10, 2);
         add_action('woocommerce_product_options_general_product_data', [$this, 'render_product_fields']);
         add_action('woocommerce_admin_process_product_object', [$this, 'save_product_fields']);
+        add_action('wp_ajax_sharktor_storefront_set_cart_quantity', [$this, 'set_cart_quantity']);
+        add_action('wp_ajax_nopriv_sharktor_storefront_set_cart_quantity', [$this, 'set_cart_quantity']);
     }
 
     public function body_class($classes) {
@@ -45,6 +47,14 @@ final class Sharktor_Storefront {
             plugins_url('assets/storefront.css', __FILE__),
             [],
             self::VERSION
+        );
+
+        wp_register_script(
+            'sharktor-storefront',
+            plugins_url('assets/storefront.js', __FILE__),
+            [],
+            self::VERSION,
+            true
         );
     }
 
@@ -153,6 +163,15 @@ final class Sharktor_Storefront {
         }
 
         wp_enqueue_style('sharktor-storefront');
+        wp_enqueue_script('sharktor-storefront');
+        wp_add_inline_script(
+            'sharktor-storefront',
+            'window.sharktorStorefront = ' . wp_json_encode([
+                'ajaxUrl' => admin_url('admin-ajax.php'),
+                'nonce' => wp_create_nonce('sharktor_storefront_cart'),
+            ]) . ';',
+            'before'
+        );
 
         $atts = shortcode_atts([
             'brand' => 'home',
@@ -348,10 +367,7 @@ final class Sharktor_Storefront {
                 <p><?php echo wp_kses_post(wp_trim_words($product->get_short_description(), 18)); ?></p>
                 <div class="sharktor-product-card__foot">
                     <strong><?php echo wp_kses_post($product->get_price_html()); ?></strong>
-                    <div class="sharktor-product-card__actions">
-                        <?php echo $this->quick_add_link($product); ?>
-                        <a class="sharktor-product-card__view" href="<?php echo esc_url($product->get_permalink()); ?>">View</a>
-                    </div>
+                    <?php echo $this->card_cart_control($product); ?>
                 </div>
             </div>
         </article>
@@ -397,27 +413,98 @@ final class Sharktor_Storefront {
         return '';
     }
 
-    private function quick_add_link(WC_Product $product) {
+    private function card_cart_control(WC_Product $product) {
         if (!$product->is_purchasable() || !$product->is_in_stock()) {
             return '';
         }
 
         if (!$product->is_type('simple')) {
             return sprintf(
-                '<a class="sharktor-product-card__quick sharktor-product-card__quick--select" href="%s">%s</a>',
+                '<a class="sharktor-product-card__select" href="%s">%s</a>',
                 esc_url($product->get_permalink()),
-                esc_html__('Select', 'sharktor-storefront')
+                esc_html__('Select size', 'sharktor-storefront')
             );
         }
 
+        $quantity = $this->cart_product_quantity($product->get_id());
+        $is_active = $quantity > 0;
+
         return sprintf(
-            '<a href="%s" data-quantity="1" class="sharktor-product-card__quick add_to_cart_button ajax_add_to_cart" data-product_id="%d" data-product_sku="%s" aria-label="%s" rel="nofollow">%s</a>',
-            esc_url($product->add_to_cart_url()),
+            '<div class="sharktor-card-cart%s" data-product-id="%d" data-quantity="%d" data-nonce="%s"><button class="sharktor-card-cart__quick" type="button">%s</button><div class="sharktor-card-cart__stepper" aria-label="%s"><button class="sharktor-card-cart__minus" type="button" aria-label="%s">-</button><span class="sharktor-card-cart__count">%d</span><button class="sharktor-card-cart__plus" type="button" aria-label="%s">+</button></div></div>',
+            $is_active ? ' is-active' : '',
             esc_attr($product->get_id()),
-            esc_attr($product->get_sku()),
-            esc_attr(sprintf(__('Add "%s" to your cart', 'sharktor-storefront'), $product->get_name())),
-            esc_html__('Quick add', 'sharktor-storefront')
+            esc_attr($quantity),
+            esc_attr(wp_create_nonce('sharktor_storefront_cart')),
+            esc_html__('Quick add', 'sharktor-storefront'),
+            esc_attr(sprintf(__('Cart quantity for %s', 'sharktor-storefront'), $product->get_name())),
+            esc_attr__('Remove one', 'sharktor-storefront'),
+            esc_html($quantity),
+            esc_attr__('Add one', 'sharktor-storefront')
         );
+    }
+
+    public function set_cart_quantity() {
+        check_ajax_referer('sharktor_storefront_cart', 'nonce');
+
+        if (!class_exists('WooCommerce') || !WC()->cart) {
+            wp_send_json_error(['message' => __('Cart is unavailable.', 'sharktor-storefront')], 400);
+        }
+
+        $product_id = isset($_POST['product_id']) ? absint(wp_unslash($_POST['product_id'])) : 0;
+        $quantity = isset($_POST['quantity']) ? max(0, absint(wp_unslash($_POST['quantity']))) : 0;
+        $product = $product_id ? wc_get_product($product_id) : null;
+
+        if (!$product instanceof WC_Product || !$product->is_type('simple') || !$product->is_purchasable()) {
+            wp_send_json_error(['message' => __('This product needs to be opened before adding.', 'sharktor-storefront')], 400);
+        }
+
+        $cart_item_key = $this->cart_item_key($product_id);
+
+        if ($quantity <= 0) {
+            if ($cart_item_key) {
+                WC()->cart->remove_cart_item($cart_item_key);
+            }
+        } elseif ($cart_item_key) {
+            WC()->cart->set_quantity($cart_item_key, $quantity, true);
+        } else {
+            WC()->cart->add_to_cart($product_id, $quantity);
+        }
+
+        WC()->cart->calculate_totals();
+
+        wp_send_json_success([
+            'quantity' => $this->cart_product_quantity($product_id),
+            'cartCount' => WC()->cart->get_cart_contents_count(),
+        ]);
+    }
+
+    private function cart_product_quantity($product_id) {
+        if (!function_exists('WC') || !WC()->cart) {
+            return 0;
+        }
+
+        $quantity = 0;
+        foreach (WC()->cart->get_cart() as $item) {
+            if ((int) ($item['product_id'] ?? 0) === (int) $product_id && empty($item['variation_id'])) {
+                $quantity += (int) ($item['quantity'] ?? 0);
+            }
+        }
+
+        return $quantity;
+    }
+
+    private function cart_item_key($product_id) {
+        if (!function_exists('WC') || !WC()->cart) {
+            return '';
+        }
+
+        foreach (WC()->cart->get_cart() as $key => $item) {
+            if ((int) ($item['product_id'] ?? 0) === (int) $product_id && empty($item['variation_id'])) {
+                return $key;
+            }
+        }
+
+        return '';
     }
 
     private function abv(WC_Product $product) {
