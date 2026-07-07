@@ -234,7 +234,7 @@
     align-items: end;
     display: grid;
     gap: 14px;
-    grid-template-columns: minmax(280px, 1.25fr) minmax(260px, 1fr) auto auto;
+    grid-template-columns: minmax(260px, 0.85fr) minmax(320px, 1.2fr) minmax(260px, 0.8fr) auto;
     margin: 24px 0 34px;
 }
 
@@ -260,12 +260,12 @@
 }
 
 .sharktor-shop-filter input {
+    opacity: 0;
     position: absolute;
     transform: scale(0);
 }
 
 .sharktor-shop-filter label span,
-.sharktor-shop-filter__submit,
 .sharktor-shop-filter__reset {
     align-items: center;
     background: #fff;
@@ -279,8 +279,7 @@
     text-decoration: none;
 }
 
-.sharktor-shop-filter label.is-active span,
-.sharktor-shop-filter__submit {
+.sharktor-shop-filter label.is-active span {
     background: var(--ink);
     color: #fff;
 }

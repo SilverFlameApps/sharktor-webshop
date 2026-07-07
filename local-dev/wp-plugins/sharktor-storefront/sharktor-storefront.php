@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.2.0
+ * Version: 0.2.1
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.2.0';
+    private const VERSION = '0.2.1';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
@@ -229,7 +229,7 @@ final class Sharktor_Storefront {
                 <p>Beer, packs, hot sauce, clothing, and merch with one cart.</p>
             </section>
 
-            <form class="sharktor-shop-filter" method="get" action="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">
+            <form class="sharktor-shop-filter" method="get" action="<?php echo esc_url(wc_get_page_permalink('shop')); ?>" data-sharktor-auto-filter>
                 <fieldset class="sharktor-shop-filter__group sharktor-shop-filter__group--brand">
                     <legend>Storefront</legend>
                     <?php foreach ($this->brand_filter_options() as $value => $label) : ?>
@@ -241,18 +241,35 @@ final class Sharktor_Storefront {
                 </fieldset>
 
                 <fieldset class="sharktor-shop-filter__group">
-                    <legend>Beer filters</legend>
-                    <label class="<?php echo esc_attr($filters['style'] === 'ipa' ? 'is-active' : ''); ?>">
-                        <input type="checkbox" name="style" value="ipa" <?php checked($filters['style'], 'ipa'); ?>>
-                        <span>IPA only</span>
+                    <legend>Beer style</legend>
+                    <label class="<?php echo esc_attr($filters['style'] === '' ? 'is-active' : ''); ?>">
+                        <input type="radio" name="style" value="" <?php checked($filters['style'], ''); ?>>
+                        <span>All styles</span>
                     </label>
-                    <label class="<?php echo esc_attr($filters['below6'] ? 'is-active' : ''); ?>">
-                        <input type="checkbox" name="below6" value="1" <?php checked($filters['below6']); ?>>
+                    <?php foreach ($this->beer_style_filter_options() as $slug => $label) : ?>
+                        <label class="<?php echo esc_attr($filters['style'] === $slug ? 'is-active' : ''); ?>">
+                            <input type="radio" name="style" value="<?php echo esc_attr($slug); ?>" <?php checked($filters['style'], $slug); ?>>
+                            <span><?php echo esc_html($label); ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </fieldset>
+
+                <fieldset class="sharktor-shop-filter__group sharktor-shop-filter__group--abv">
+                    <legend>ABV</legend>
+                    <label class="<?php echo esc_attr($filters['abv'] === '' ? 'is-active' : ''); ?>">
+                        <input type="radio" name="abv" value="" <?php checked($filters['abv'], ''); ?>>
+                        <span>Any ABV</span>
+                    </label>
+                    <label class="<?php echo esc_attr($filters['abv'] === 'below6' ? 'is-active' : ''); ?>">
+                        <input type="radio" name="abv" value="below6" <?php checked($filters['abv'], 'below6'); ?>>
                         <span>Below 6%</span>
+                    </label>
+                    <label class="<?php echo esc_attr($filters['abv'] === 'above6' ? 'is-active' : ''); ?>">
+                        <input type="radio" name="abv" value="above6" <?php checked($filters['abv'], 'above6'); ?>>
+                        <span>Above 6%</span>
                     </label>
                 </fieldset>
 
-                <button class="sharktor-shop-filter__submit" type="submit">Apply</button>
                 <a class="sharktor-shop-filter__reset" href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">Reset</a>
             </form>
 
@@ -428,11 +445,15 @@ final class Sharktor_Storefront {
                 return false;
             }
 
-            if ($filters['style'] === 'ipa' && !$this->is_ipa_style($product)) {
+            if ($filters['style'] !== '' && !$this->has_beer_style($product, $filters['style'])) {
                 return false;
             }
 
-            if ($filters['below6'] && !$this->is_below_abv($product, 6.0)) {
+            if ($filters['abv'] === 'below6' && !$this->is_below_abv($product, 6.0)) {
+                return false;
+            }
+
+            if ($filters['abv'] === 'above6' && !$this->is_above_abv($product, 6.0)) {
                 return false;
             }
 
@@ -447,12 +468,20 @@ final class Sharktor_Storefront {
         }
 
         $style = isset($_GET['style']) ? sanitize_key(wp_unslash($_GET['style'])) : '';
-        $below6 = isset($_GET['below6']) && wc_string_to_bool(wp_unslash($_GET['below6']));
+        $style_options = $this->beer_style_filter_options();
+        if ($style !== '' && !array_key_exists($style, $style_options)) {
+            $style = '';
+        }
+
+        $abv = isset($_GET['abv']) ? sanitize_key(wp_unslash($_GET['abv'])) : '';
+        if (!in_array($abv, ['', 'below6', 'above6'], true)) {
+            $abv = '';
+        }
 
         return [
             'brand' => $brand,
-            'style' => $style === 'ipa' ? 'ipa' : '',
-            'below6' => $below6,
+            'style' => $style,
+            'abv' => $abv,
         ];
     }
 
@@ -464,6 +493,26 @@ final class Sharktor_Storefront {
         ];
     }
 
+    private function beer_style_filter_options() {
+        $terms = get_terms([
+            'taxonomy' => 'pa_beer-style',
+            'hide_empty' => true,
+            'orderby' => 'name',
+            'order' => 'ASC',
+        ]);
+
+        if (is_wp_error($terms) || !$terms) {
+            return [];
+        }
+
+        $options = [];
+        foreach ($terms as $term) {
+            $options[$term->slug] = $term->name;
+        }
+
+        return $options;
+    }
+
     private function shop_results_title(array $filters, $count) {
         $brand_label = $this->brand_filter_options()[$filters['brand']] ?? 'Both';
         return sprintf('%s products (%d)', $brand_label, $count);
@@ -471,11 +520,14 @@ final class Sharktor_Storefront {
 
     private function shop_results_intro(array $filters) {
         $parts = [];
-        if ($filters['style'] === 'ipa') {
-            $parts[] = 'IPA beers';
+        if ($filters['style'] !== '') {
+            $style_options = $this->beer_style_filter_options();
+            $parts[] = ($style_options[$filters['style']] ?? $filters['style']) . ' beers';
         }
-        if ($filters['below6']) {
+        if ($filters['abv'] === 'below6') {
             $parts[] = 'below 6% ABV';
+        } elseif ($filters['abv'] === 'above6') {
+            $parts[] = 'above 6% ABV';
         }
 
         return $parts ? 'Showing ' . implode(' and ', $parts) . '.' : 'Use the filters to narrow the shared shop.';
@@ -684,14 +736,18 @@ final class Sharktor_Storefront {
         return $this->attribute($product, 'pa_abv');
     }
 
-    private function is_ipa_style(WC_Product $product) {
-        $style = strtolower(remove_accents($this->beer_style($product)));
-        return (bool) preg_match('/(^|[^a-z])ipa([^a-z]|$)/', $style);
+    private function has_beer_style(WC_Product $product, $style_slug) {
+        return has_term($style_slug, 'pa_beer-style', $product->get_id());
     }
 
     private function is_below_abv(WC_Product $product, $limit) {
         $abv = $this->abv_number($product);
         return $abv !== null && $abv < $limit;
+    }
+
+    private function is_above_abv(WC_Product $product, $limit) {
+        $abv = $this->abv_number($product);
+        return $abv !== null && $abv > $limit;
     }
 
     private function abv_number(WC_Product $product) {

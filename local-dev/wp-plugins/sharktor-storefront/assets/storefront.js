@@ -114,4 +114,13 @@
             updateQuantity(control, quantity + 1);
         }
     });
+
+    document.addEventListener('change', (event) => {
+        const input = event.target.closest('[data-sharktor-auto-filter] input');
+        if (!input) {
+            return;
+        }
+
+        input.form.submit();
+    });
 })();
