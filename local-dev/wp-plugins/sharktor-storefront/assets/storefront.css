@@ -22,6 +22,7 @@
     font-weight: 900;
     isolation: isolate;
     line-height: 1;
+    margin-left: 14px;
 }
 
 .sharktor-currency-switcher.is-pending {

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.2.2
+ * Version: 0.2.3
  * Author: Sharktor Local Prototype
  */
 
@@ -11,11 +11,15 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.2.2';
+    private const VERSION = '0.2.3';
     private const CURRENCY_COOKIE = 'sharktor_currency';
     private const BASE_CURRENCY = 'DKK';
     private const ALT_CURRENCY = 'EUR';
-    private const DKK_PER_EUR = 7.46;
+    private const FALLBACK_DKK_PER_EUR = 7.46;
+    private const RATE_OPTION = 'sharktor_dkk_per_eur';
+    private const RATE_UPDATED_OPTION = 'sharktor_dkk_per_eur_updated';
+    private const RATE_SOURCE_URL = 'https://www.nationalbanken.dk/api/currencyrates?format=rss&isocodes=eur&lang=da';
+    private const RATE_CRON_HOOK = 'sharktor_storefront_update_currency_rate';
 
     private const META_ABV = '_sharktor_abv_text';
     private const META_HOME = '_sharktor_featured_home';
@@ -29,8 +33,10 @@ final class Sharktor_Storefront {
 
         add_shortcode('sharktor_storefront', [$this, 'render_shortcode']);
         add_action('init', [$this, 'handle_currency_switch']);
+        add_action('init', [$this, 'ensure_currency_rate_schedule'], 20);
         add_action('wp_enqueue_scripts', [$this, 'register_assets']);
         add_action('wp_footer', [$this, 'render_currency_switcher']);
+        add_action(self::RATE_CRON_HOOK, [$this, 'update_currency_rate']);
         add_filter('body_class', [$this, 'body_class']);
         add_filter('woocommerce_variation_option_name', [$this, 'variation_option_name'], 10, 4);
         add_filter('woocommerce_dropdown_variation_attribute_options_html', [$this, 'variation_dropdown_html'], 10, 2);
@@ -78,7 +84,27 @@ final class Sharktor_Storefront {
             return $amount;
         }
 
-        return wc_format_decimal(((float) $amount) / self::DKK_PER_EUR, wc_get_price_decimals());
+        return wc_format_decimal(((float) $amount) / $this->dkk_per_eur(), wc_get_price_decimals());
+    }
+
+    private function dkk_per_eur() {
+        $rate = (float) get_option(self::RATE_OPTION, 0);
+        return $rate > 0 ? $rate : self::FALLBACK_DKK_PER_EUR;
+    }
+
+    public static function activate() {
+        if (!wp_next_scheduled(self::RATE_CRON_HOOK)) {
+            wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', self::RATE_CRON_HOOK);
+        }
+
+        $instance = self::instance();
+        if ($instance) {
+            $instance->update_currency_rate();
+        }
+    }
+
+    public static function deactivate() {
+        wp_clear_scheduled_hook(self::RATE_CRON_HOOK);
     }
 
     public function body_class($classes) {
@@ -139,6 +165,12 @@ final class Sharktor_Storefront {
         exit;
     }
 
+    public function ensure_currency_rate_schedule() {
+        if (!wp_next_scheduled(self::RATE_CRON_HOOK)) {
+            wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', self::RATE_CRON_HOOK);
+        }
+    }
+
     public function woocommerce_currency($currency) {
         return $this->selected_currency();
     }
@@ -160,7 +192,68 @@ final class Sharktor_Storefront {
             return $price;
         }
 
-        return wc_format_decimal(((float) $price) / self::DKK_PER_EUR, wc_get_price_decimals());
+        return wc_format_decimal(((float) $price) / $this->dkk_per_eur(), wc_get_price_decimals());
+    }
+
+    public function update_currency_rate() {
+        $response = wp_remote_get(self::RATE_SOURCE_URL, [
+            'timeout' => 12,
+            'redirection' => 3,
+            'user-agent' => 'Sharktor Storefront currency updater',
+        ]);
+
+        if (is_wp_error($response)) {
+            return false;
+        }
+
+        $body = wp_remote_retrieve_body($response);
+        if (!is_string($body) || $body === '') {
+            return false;
+        }
+
+        $rate = $this->parse_nationalbanken_eur_rate($body);
+        if (!$rate) {
+            return false;
+        }
+
+        update_option(self::RATE_OPTION, $rate, false);
+        update_option(self::RATE_UPDATED_OPTION, time(), false);
+
+        return true;
+    }
+
+    private function parse_nationalbanken_eur_rate($xml) {
+        $previous = libxml_use_internal_errors(true);
+        $document = simplexml_load_string($xml);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        if (!$document) {
+            return 0;
+        }
+
+        $items = $document->xpath('//item');
+        if (!$items) {
+            return 0;
+        }
+
+        $latest_rate = 0;
+
+        foreach ($items as $item) {
+            $text = wp_strip_all_tags((string) $item->description . ' ' . (string) $item->title);
+            if (stripos($text, 'EUR') === false) {
+                continue;
+            }
+
+            if (preg_match('/(\d+[,.]\d+)/', $text, $match)) {
+                $rate_for_100 = (float) str_replace(',', '.', $match[1]);
+                if ($rate_for_100 > 100) {
+                    $latest_rate = round($rate_for_100 / 100, 6);
+                }
+            }
+        }
+
+        return $latest_rate;
     }
 
     public function convert_shipping_rates($rates) {
@@ -190,12 +283,22 @@ final class Sharktor_Storefront {
         ?>
         <nav class="sharktor-currency-switcher is-pending" aria-label="Currency">
             <?php foreach ([self::BASE_CURRENCY, self::ALT_CURRENCY] as $currency) : ?>
-                <a class="<?php echo esc_attr($selected === $currency ? 'is-active' : ''); ?>" href="<?php echo esc_url(add_query_arg('sharktor_currency', $currency, $base_url)); ?>" aria-label="<?php echo esc_attr(sprintf('Switch to %s', $currency)); ?>">
-                    <?php echo esc_html($currency === self::ALT_CURRENCY ? '€' : 'kr.'); ?>
+                <a class="<?php echo esc_attr($selected === $currency ? 'is-active' : ''); ?>" href="<?php echo esc_url(add_query_arg('sharktor_currency', $currency, $base_url)); ?>" aria-label="<?php echo esc_attr(sprintf('Switch to %s', $currency)); ?>" title="<?php echo esc_attr($this->currency_switcher_title($currency)); ?>">
+                    <?php echo $currency === self::ALT_CURRENCY ? '&euro;' : esc_html('kr.'); ?>
                 </a>
             <?php endforeach; ?>
         </nav>
         <?php
+    }
+
+    private function currency_switcher_title($currency) {
+        if ($currency === self::ALT_CURRENCY) {
+            $updated = (int) get_option(self::RATE_UPDATED_OPTION, 0);
+            $suffix = $updated ? ' Updated ' . wp_date('Y-m-d H:i', $updated) . '.' : '';
+            return sprintf('Switch to EUR. Rate: 1 EUR = %.4f DKK.%s', $this->dkk_per_eur(), $suffix);
+        }
+
+        return 'Switch to DKK.';
     }
 
     public function render_product_fields() {
@@ -929,5 +1032,8 @@ final class Sharktor_Storefront {
             (bool) ($this->abv($product) || $product->get_attribute('pa_can-size') || $this->beer_style($product));
     }
 }
+
+register_activation_hook(__FILE__, ['Sharktor_Storefront', 'activate']);
+register_deactivation_hook(__FILE__, ['Sharktor_Storefront', 'deactivate']);
 
 new Sharktor_Storefront();
