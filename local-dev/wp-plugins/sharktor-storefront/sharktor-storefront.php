@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.2.5
+ * Version: 0.2.6
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.2.5';
+    private const VERSION = '0.2.6';
     private const CURRENCY_COOKIE = 'sharktor_currency';
     private const BASE_CURRENCY = 'DKK';
     private const ALT_CURRENCY = 'EUR';
@@ -532,7 +532,70 @@ final class Sharktor_Storefront {
             }
         }
 
+        if (function_exists('is_product_category') && is_product_category()) {
+            $category_template = __DIR__ . '/templates/product-category.php';
+            if (file_exists($category_template)) {
+                return $category_template;
+            }
+        }
+
         return $template;
+    }
+
+    public function render_product_category_page() {
+        $term = get_queried_object();
+        if (!$term instanceof WP_Term || $term->taxonomy !== 'product_cat') {
+            return '';
+        }
+
+        $products = $this->get_products('', [$term->slug], 48);
+        $description = term_description($term, 'product_cat');
+
+        wp_enqueue_style('sharktor-storefront');
+        wp_enqueue_script('sharktor-storefront');
+
+        ob_start();
+        ?>
+        <main class="sharktor-front sharktor-shop sharktor-category">
+            <?php if (function_exists('woocommerce_breadcrumb')) : ?>
+                <div class="sharktor-category__breadcrumb">
+                    <?php woocommerce_breadcrumb(); ?>
+                </div>
+            <?php endif; ?>
+
+            <section class="sharktor-shop__head sharktor-category__head">
+                <p class="sharktor-kicker">Product category</p>
+                <h1><?php echo esc_html($term->name); ?></h1>
+                <?php if ($description) : ?>
+                    <div class="sharktor-category__description">
+                        <?php echo wp_kses_post($description); ?>
+                    </div>
+                <?php else : ?>
+                    <p><?php echo esc_html(sprintf(_n('%d product in this category.', '%d products in this category.', count($products), 'sharktor-storefront'), count($products))); ?></p>
+                <?php endif; ?>
+            </section>
+
+            <section class="sharktor-products sharktor-category__products">
+                <div class="sharktor-section-head">
+                    <p class="sharktor-kicker">Browse</p>
+                    <h2><?php echo esc_html(sprintf(_n('%d result', '%d results', count($products), 'sharktor-storefront'), count($products))); ?></h2>
+                    <p>Products from this category with the shared basket controls.</p>
+                </div>
+                <div class="sharktor-product-grid">
+                    <?php
+                    if ($products) {
+                        foreach ($products as $product) {
+                            echo $this->product_card($product);
+                        }
+                    } else {
+                        echo '<p class="sharktor-empty">No products found in this category yet.</p>';
+                    }
+                    ?>
+                </div>
+            </section>
+        </main>
+        <?php
+        return ob_get_clean();
     }
 
     private function render_home_page() {

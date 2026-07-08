@@ -271,6 +271,20 @@ header .sharktor-currency-switcher {
     margin: 0;
 }
 
+.sharktor-category__breadcrumb {
+    font-size: 0.9rem;
+    margin: 22px 0 0;
+}
+
+.sharktor-category__description {
+    font-size: 1.15rem;
+    max-width: 760px;
+}
+
+.sharktor-category__description p {
+    margin: 0;
+}
+
 .sharktor-shop-filter {
     align-items: end;
     display: grid;
