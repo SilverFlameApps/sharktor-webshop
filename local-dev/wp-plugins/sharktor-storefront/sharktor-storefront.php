@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.2.6
+ * Version: 0.2.7
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.2.6';
+    private const VERSION = '0.2.7';
     private const CURRENCY_COOKIE = 'sharktor_currency';
     private const BASE_CURRENCY = 'DKK';
     private const ALT_CURRENCY = 'EUR';
@@ -62,6 +62,10 @@ final class Sharktor_Storefront {
     }
 
     private function selected_currency() {
+        if ($this->is_admin_price_context()) {
+            return self::BASE_CURRENCY;
+        }
+
         $currency = '';
 
         if (function_exists('WC') && WC()->session) {
