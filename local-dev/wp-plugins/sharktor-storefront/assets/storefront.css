@@ -26,6 +26,10 @@
     margin-right: 4px;
 }
 
+header .sharktor-currency-switcher {
+    margin-left: 34px !important;
+}
+
 .sharktor-currency-switcher.is-pending {
     display: none;
 }
