@@ -146,6 +146,12 @@
             document.querySelector('.wp-site-blocks > header');
 
         if (headerCartTarget && headerCartTarget.parentElement) {
+            document.querySelectorAll('.sharktor-header-cart-cluster').forEach((cluster) => {
+                if (cluster !== headerCartTarget.parentElement) {
+                    cluster.classList.remove('sharktor-header-cart-cluster');
+                }
+            });
+            headerCartTarget.parentElement.classList.add('sharktor-header-cart-cluster');
             headerCartTarget.parentElement.insertBefore(switcher, headerCartTarget);
         } else if (account && account.parentElement) {
             account.parentElement.insertBefore(switcher, account);

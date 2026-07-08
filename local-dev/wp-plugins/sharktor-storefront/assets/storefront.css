@@ -30,6 +30,26 @@ header .sharktor-currency-switcher {
     margin-left: 34px !important;
 }
 
+.sharktor-header-cart-cluster {
+    align-items: center !important;
+    column-gap: 14px;
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: flex-end;
+}
+
+.sharktor-header-cart-cluster .sharktor-currency-switcher {
+    flex: 0 0 auto;
+    margin-left: 0 !important;
+    margin-right: 0;
+}
+
+.sharktor-header-cart-cluster .wc-block-cart-link,
+.sharktor-header-cart-cluster .wp-block-woocommerce-mini-cart,
+.sharktor-header-cart-cluster .wc-block-mini-cart {
+    flex: 0 0 auto;
+}
+
 .sharktor-cart-icon-link {
     align-items: center;
     color: #111116;
