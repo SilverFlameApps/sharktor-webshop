@@ -46,6 +46,10 @@ header .sharktor-currency-switcher {
     display: none;
 }
 
+.sharktor-cart-icon-link[hidden] {
+    display: none !important;
+}
+
 .sharktor-cart-icon-link__glyph svg {
     display: block;
     fill: none;

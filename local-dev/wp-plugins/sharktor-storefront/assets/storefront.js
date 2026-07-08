@@ -127,7 +127,9 @@
             document.querySelector('header .wp-block-navigation') ||
             document.querySelector('.wp-site-blocks > header');
 
-        if (account && account.parentElement) {
+        if (miniCart && miniCart.parentElement) {
+            miniCart.parentElement.insertBefore(switcher, miniCart);
+        } else if (account && account.parentElement) {
             account.parentElement.insertBefore(switcher, account);
             account.parentElement.insertBefore(cartLink, account.nextSibling);
         } else if (navGroup) {
@@ -135,7 +137,11 @@
             navGroup.appendChild(cartLink);
         }
 
-        cartLink.hidden = Boolean(miniCart);
+        if (miniCart) {
+            cartLink.hidden = true;
+        } else {
+            cartLink.hidden = false;
+        }
         switcher.classList.remove('is-pending');
         cartLink.classList.remove('is-pending');
     }
