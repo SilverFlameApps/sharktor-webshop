@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.2.8
+ * Version: 0.2.9
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.2.8';
+    private const VERSION = '0.2.9';
     private const CURRENCY_COOKIE = 'sharktor_currency';
     private const BASE_CURRENCY = 'DKK';
     private const ALT_CURRENCY = 'EUR';
@@ -282,7 +282,20 @@ final class Sharktor_Storefront {
             return $rates;
         }
 
+        $cart_total_dkk = $this->shipping_threshold_cart_total_dkk();
+
         foreach ($rates as $rate) {
+            if ($this->rate_should_be_free_for_base_total($rate, $cart_total_dkk)) {
+                $rate->cost = 0;
+                $rate->set_taxes(array_map(function () {
+                    return 0;
+                }, $rate->get_taxes()));
+
+                if (stripos($rate->get_label(), 'free') === false) {
+                    $rate->set_label($rate->get_label() . ' (free)');
+                }
+            }
+
             $rate->cost = $this->convert_raw_amount($rate->cost);
             $taxes = $rate->get_taxes();
             foreach ($taxes as $key => $tax) {
@@ -292,6 +305,40 @@ final class Sharktor_Storefront {
         }
 
         return $rates;
+    }
+
+    private function shipping_threshold_cart_total_dkk() {
+        if (!function_exists('WC') || !WC()->cart) {
+            return 0;
+        }
+
+        $cart = WC()->cart;
+        $total = (float) $cart->cart_contents_total;
+
+        if (wc_tax_enabled()) {
+            $total += array_sum((array) $cart->get_cart_contents_taxes());
+        }
+
+        return $total * $this->dkk_per_eur();
+    }
+
+    private function rate_should_be_free_for_base_total($rate, $cart_total_dkk) {
+        if (!is_object($rate) || !method_exists($rate, 'get_method_id') || $cart_total_dkk <= 0) {
+            return false;
+        }
+
+        $method_id = $rate->get_method_id();
+        if ($method_id !== 'shipmondo') {
+            return false;
+        }
+
+        $settings = get_option(sprintf('woocommerce_%s_%d_settings', $method_id, $rate->get_instance_id()), []);
+        if (!is_array($settings) || ($settings['enable_free_shipping'] ?? '') !== 'Yes') {
+            return false;
+        }
+
+        $threshold = isset($settings['free_shipping_total']) ? (float) $settings['free_shipping_total'] : 0;
+        return $threshold > 0 && $cart_total_dkk >= $threshold;
     }
 
     public function render_currency_switcher() {
