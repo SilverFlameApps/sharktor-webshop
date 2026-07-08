@@ -30,6 +30,55 @@ header .sharktor-currency-switcher {
     margin-left: 34px !important;
 }
 
+.sharktor-cart-icon-link {
+    align-items: center;
+    color: #111116;
+    display: inline-flex;
+    height: 34px;
+    justify-content: center;
+    margin-left: 14px;
+    position: relative;
+    text-decoration: none;
+    width: 34px;
+}
+
+.sharktor-cart-icon-link.is-pending {
+    display: none;
+}
+
+.sharktor-cart-icon-link__glyph svg {
+    display: block;
+    fill: none;
+    height: 29px;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+    width: 29px;
+}
+
+.sharktor-cart-icon-link__count {
+    align-items: center;
+    background: #111116;
+    border-radius: 999px;
+    color: #fff;
+    display: flex;
+    font-size: 0.72rem;
+    font-weight: 900;
+    height: 19px;
+    justify-content: center;
+    line-height: 1;
+    min-width: 19px;
+    padding: 0 5px;
+    position: absolute;
+    right: -8px;
+    top: -8px;
+}
+
+.sharktor-cart-icon-link__count[data-cart-count="0"] {
+    display: none;
+}
+
 .sharktor-currency-switcher.is-pending {
     display: none;
 }

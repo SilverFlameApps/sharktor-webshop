@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.2.9
+ * Version: 0.3.1
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.2.9';
+    private const VERSION = '0.3.1';
     private const CURRENCY_COOKIE = 'sharktor_currency';
     private const BASE_CURRENCY = 'DKK';
     private const ALT_CURRENCY = 'EUR';
@@ -27,11 +27,13 @@ final class Sharktor_Storefront {
     private const META_NLC = '_sharktor_featured_nlc';
 
     private static $instance = null;
+    private $script_settings_added = false;
 
     public function __construct() {
         self::$instance = $this;
 
         add_shortcode('sharktor_storefront', [$this, 'render_shortcode']);
+        add_action('init', [$this, 'ensure_local_store_visible'], 5);
         add_action('init', [$this, 'handle_currency_switch']);
         add_action('init', [$this, 'ensure_currency_rate_schedule'], 20);
         add_action('wp_enqueue_scripts', [$this, 'register_assets']);
@@ -115,6 +117,12 @@ final class Sharktor_Storefront {
         wp_clear_scheduled_hook(self::RATE_CRON_HOOK);
     }
 
+    public function ensure_local_store_visible() {
+        if (function_exists('wp_get_environment_type') && wp_get_environment_type() === 'local' && get_option('woocommerce_coming_soon') === 'yes') {
+            update_option('woocommerce_coming_soon', 'no');
+        }
+    }
+
     public function body_class($classes) {
         if (is_singular()) {
             $post = get_post();
@@ -146,6 +154,26 @@ final class Sharktor_Storefront {
             wp_enqueue_style('sharktor-storefront');
             wp_enqueue_script('sharktor-storefront');
         }
+    }
+
+    private function enqueue_storefront_assets() {
+        wp_enqueue_style('sharktor-storefront');
+        wp_enqueue_script('sharktor-storefront');
+
+        if ($this->script_settings_added) {
+            return;
+        }
+
+        wp_add_inline_script(
+            'sharktor-storefront',
+            'window.sharktorStorefront = ' . wp_json_encode([
+                'ajaxUrl' => admin_url('admin-ajax.php'),
+                'nonce' => wp_create_nonce('sharktor_storefront_cart'),
+            ]) . ';',
+            'before'
+        );
+
+        $this->script_settings_added = true;
     }
 
     public function handle_currency_switch() {
@@ -356,6 +384,16 @@ final class Sharktor_Storefront {
                 </a>
             <?php endforeach; ?>
         </nav>
+        <a class="sharktor-cart-icon-link is-pending" href="<?php echo esc_url(wc_get_cart_url()); ?>" aria-label="<?php esc_attr_e('View cart', 'sharktor-storefront'); ?>">
+            <span class="sharktor-cart-icon-link__glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M6.2 6h15.1l-1.7 8.4a2 2 0 0 1-2 1.6H8.4a2 2 0 0 1-2-1.7L5 3H2.8"></path>
+                    <circle cx="9" cy="20" r="1.4"></circle>
+                    <circle cx="18" cy="20" r="1.4"></circle>
+                </svg>
+            </span>
+            <span class="sharktor-cart-icon-link__count" data-cart-count><?php echo esc_html(function_exists('WC') && WC()->cart ? WC()->cart->get_cart_contents_count() : 0); ?></span>
+        </a>
         <?php
     }
 
@@ -473,16 +511,7 @@ final class Sharktor_Storefront {
             return '';
         }
 
-        wp_enqueue_style('sharktor-storefront');
-        wp_enqueue_script('sharktor-storefront');
-        wp_add_inline_script(
-            'sharktor-storefront',
-            'window.sharktorStorefront = ' . wp_json_encode([
-                'ajaxUrl' => admin_url('admin-ajax.php'),
-                'nonce' => wp_create_nonce('sharktor_storefront_cart'),
-            ]) . ';',
-            'before'
-        );
+        $this->enqueue_storefront_assets();
 
         $atts = shortcode_atts([
             'brand' => 'home',
@@ -506,13 +535,14 @@ final class Sharktor_Storefront {
             return $block_content;
         }
 
-        wp_enqueue_style('sharktor-storefront');
-        wp_enqueue_script('sharktor-storefront');
+        $this->enqueue_storefront_assets();
 
         return $this->render_shop_page();
     }
 
     public function render_shop_page() {
+        $this->enqueue_storefront_assets();
+
         $filters = $this->shop_filters();
         $products = $this->get_shop_products($filters);
 
@@ -619,8 +649,7 @@ final class Sharktor_Storefront {
         $products = $this->get_products('', [$term->slug], 48);
         $description = term_description($term, 'product_cat');
 
-        wp_enqueue_style('sharktor-storefront');
-        wp_enqueue_script('sharktor-storefront');
+        $this->enqueue_storefront_assets();
 
         ob_start();
         ?>
@@ -1025,8 +1054,16 @@ final class Sharktor_Storefront {
     public function set_cart_quantity() {
         check_ajax_referer('sharktor_storefront_cart', 'nonce');
 
+        if (function_exists('wc_load_cart') && (!function_exists('WC') || !WC()->cart)) {
+            wc_load_cart();
+        }
+
         if (!class_exists('WooCommerce') || !WC()->cart) {
             wp_send_json_error(['message' => __('Cart is unavailable.', 'sharktor-storefront')], 400);
+        }
+
+        if (WC()->session) {
+            WC()->session->set_customer_session_cookie(true);
         }
 
         $product_id = isset($_POST['product_id']) ? absint(wp_unslash($_POST['product_id'])) : 0;

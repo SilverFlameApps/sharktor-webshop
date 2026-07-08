@@ -26,16 +26,6 @@
                     element.setAttribute('data-cart-count', String(data.cartCount));
                 }
             });
-
-            document.querySelectorAll('a[href*="/cart/"]').forEach((link) => {
-                if (!link.dataset.sharktorCartLabel) {
-                    link.dataset.sharktorCartLabel = link.textContent.trim() || 'Cart';
-                }
-
-                link.textContent = data.cartCount > 0
-                    ? `${link.dataset.sharktorCartLabel} (${data.cartCount})`
-                    : link.dataset.sharktorCartLabel;
-            });
         }
 
         if (window.jQuery && window.jQuery(document.body).trigger) {
@@ -126,22 +116,28 @@
 
     function placeCurrencySwitcher() {
         const switcher = document.querySelector('.sharktor-currency-switcher');
-        if (!switcher) {
+        const cartLink = document.querySelector('.sharktor-cart-icon-link');
+        if (!switcher || !cartLink) {
             return;
         }
 
         const account = document.querySelector('.wp-block-woocommerce-customer-account');
+        const miniCart = document.querySelector('.wp-block-woocommerce-mini-cart, .wc-block-mini-cart');
         const navGroup = document.querySelector('header .wp-block-group.is-content-justification-right') ||
             document.querySelector('header .wp-block-navigation') ||
             document.querySelector('.wp-site-blocks > header');
 
         if (account && account.parentElement) {
             account.parentElement.insertBefore(switcher, account);
+            account.parentElement.insertBefore(cartLink, account.nextSibling);
         } else if (navGroup) {
             navGroup.appendChild(switcher);
+            navGroup.appendChild(cartLink);
         }
 
+        cartLink.hidden = Boolean(miniCart);
         switcher.classList.remove('is-pending');
+        cartLink.classList.remove('is-pending');
     }
 
     if (document.readyState === 'loading') {
