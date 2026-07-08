@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sharktor Storefront
  * Description: Local storefront pages and product highlight controls for Sharktor Brewing and Next Level Cozy.
- * Version: 0.2.7
+ * Version: 0.2.8
  * Author: Sharktor Local Prototype
  */
 
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 }
 
 final class Sharktor_Storefront {
-    private const VERSION = '0.2.7';
+    private const VERSION = '0.2.8';
     private const CURRENCY_COOKIE = 'sharktor_currency';
     private const BASE_CURRENCY = 'DKK';
     private const ALT_CURRENCY = 'EUR';
@@ -54,6 +54,10 @@ final class Sharktor_Storefront {
         add_filter('woocommerce_product_variation_get_price', [$this, 'convert_price'], 20, 2);
         add_filter('woocommerce_product_variation_get_regular_price', [$this, 'convert_price'], 20, 2);
         add_filter('woocommerce_product_variation_get_sale_price', [$this, 'convert_price'], 20, 2);
+        add_filter('woocommerce_variation_prices_price', [$this, 'convert_variation_price'], 20, 3);
+        add_filter('woocommerce_variation_prices_regular_price', [$this, 'convert_variation_price'], 20, 3);
+        add_filter('woocommerce_variation_prices_sale_price', [$this, 'convert_variation_price'], 20, 3);
+        add_filter('woocommerce_get_variation_prices_hash', [$this, 'variation_prices_hash'], 20, 3);
         add_filter('woocommerce_package_rates', [$this, 'convert_shipping_rates'], 20);
     }
 
@@ -181,7 +185,7 @@ final class Sharktor_Storefront {
 
     public function woocommerce_currency_symbol($symbol, $currency) {
         if ($this->selected_currency() === self::ALT_CURRENCY) {
-            return '€';
+            return html_entity_decode('&euro;', ENT_QUOTES, 'UTF-8');
         }
 
         return $symbol;
@@ -197,6 +201,19 @@ final class Sharktor_Storefront {
         }
 
         return wc_format_decimal(((float) $price) / $this->dkk_per_eur(), wc_get_price_decimals());
+    }
+
+    public function convert_variation_price($price, $variation = null, $product = null) {
+        return $this->convert_price($price, $variation);
+    }
+
+    public function variation_prices_hash($hash, $product, $for_display) {
+        $hash['sharktor_currency'] = $this->selected_currency();
+        if ($this->selected_currency() === self::ALT_CURRENCY) {
+            $hash['sharktor_dkk_per_eur'] = $this->dkk_per_eur();
+        }
+
+        return $hash;
     }
 
     public function update_currency_rate() {
