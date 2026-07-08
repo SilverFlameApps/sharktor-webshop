@@ -114,6 +114,24 @@
         input.form.submit();
     });
 
+    let placementAttempts = 0;
+    let placementTimer = 0;
+
+    function findHeaderCartTarget() {
+        const cartTargets = Array.from(document.querySelectorAll(
+            '.wp-block-woocommerce-mini-cart, .wc-block-mini-cart, [data-block-name="woocommerce/mini-cart"], .wc-block-cart-link'
+        ));
+
+        if (!cartTargets.length) {
+            return null;
+        }
+
+        return cartTargets.find((cartTarget) => {
+            const rect = cartTarget.getBoundingClientRect();
+            return rect.top < 220 && rect.width > 0 && rect.height > 0;
+        }) || cartTargets[0];
+    }
+
     function placeCurrencySwitcher() {
         const switcher = document.querySelector('.sharktor-currency-switcher');
         const cartLink = document.querySelector('.sharktor-cart-icon-link');
@@ -122,13 +140,13 @@
         }
 
         const account = document.querySelector('.wp-block-woocommerce-customer-account');
-        const miniCart = document.querySelector('.wp-block-woocommerce-mini-cart, .wc-block-mini-cart');
+        const headerCartTarget = findHeaderCartTarget();
         const navGroup = document.querySelector('header .wp-block-group.is-content-justification-right') ||
             document.querySelector('header .wp-block-navigation') ||
             document.querySelector('.wp-site-blocks > header');
 
-        if (miniCart && miniCart.parentElement) {
-            miniCart.parentElement.insertBefore(switcher, miniCart);
+        if (headerCartTarget && headerCartTarget.parentElement) {
+            headerCartTarget.parentElement.insertBefore(switcher, headerCartTarget);
         } else if (account && account.parentElement) {
             account.parentElement.insertBefore(switcher, account);
             account.parentElement.insertBefore(cartLink, account.nextSibling);
@@ -137,7 +155,7 @@
             navGroup.appendChild(cartLink);
         }
 
-        if (miniCart) {
+        if (headerCartTarget) {
             cartLink.hidden = true;
         } else {
             cartLink.hidden = false;
@@ -146,9 +164,25 @@
         cartLink.classList.remove('is-pending');
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', placeCurrencySwitcher);
-    } else {
-        placeCurrencySwitcher();
+    function scheduleCurrencyPlacement() {
+        window.clearTimeout(placementTimer);
+        placementTimer = window.setTimeout(() => {
+            placeCurrencySwitcher();
+            placementAttempts += 1;
+
+            if (placementAttempts < 12) {
+                scheduleCurrencyPlacement();
+            }
+        }, placementAttempts < 3 ? 120 : 500);
     }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', scheduleCurrencyPlacement);
+    } else {
+        scheduleCurrencyPlacement();
+    }
+
+    window.addEventListener('load', scheduleCurrencyPlacement);
+    document.body.addEventListener('wc-blocks_added_to_cart', scheduleCurrencyPlacement);
+    document.body.addEventListener('wc-blocks_removed_from_cart', scheduleCurrencyPlacement);
 })();
